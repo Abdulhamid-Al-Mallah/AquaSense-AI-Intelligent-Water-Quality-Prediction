@@ -10,6 +10,13 @@ AquaSense AI is a full-stack, machine learning-driven decision-support platform 
 
 ---
 
+## 🎥 Demo
+
+[▶ Watch the demo on YouTube](https://youtu.be/idlN9bJ9tts)
+
+---
+
+## 👥 Project Team & Academic Supervision
 ## 👥 Project Team & Academic Supervision
 - **Course:** SENG491 / SENG492 Senior Graduation Project
 - **Institution:** Hasan Kalyoncu University, Department of Software Engineering
