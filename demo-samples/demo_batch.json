@@ -1,0 +1,8 @@
+[
+  { "location": "School Fountain", "timestamp": "2026-12-23T08:00:00", "ph": 7.8, "turbidity": 2.5, "temperature": 21, "do": 7.5, "bod": 2.0, "lead": 0.005, "mercury": 0.0005, "arsenic": 0.004 },
+  { "location": "City Network", "timestamp": "2026-12-23T09:00:00", "ph": 7.5, "turbidity": 3.5, "temperature": 22, "do": 7, "bod": 3.5, "lead": 0.005, "mercury": 0.0005, "arsenic": 0.005 },
+  { "location": "Village Well", "timestamp": "2026-12-23T10:00:00", "ph": 7.4, "turbidity": 2.0, "temperature": 20, "do": 7.8, "bod": 1.8, "lead": 0.003, "mercury": 0.0003, "arsenic": 0.05 },
+  { "location": "Old Pipe Building", "timestamp": "2026-12-23T11:00:00", "ph": 7.4, "turbidity": 2.0, "temperature": 20, "do": 7.8, "bod": 1.8, "lead": 0.012, "mercury": 0.0003, "arsenic": 0.003 },
+  { "location": "Sewage Leak Point", "timestamp": "2026-12-23T12:00:00", "ph": 7.0, "turbidity": 14, "temperature": 29, "do": 2.4, "bod": 9.6, "lead": 0.008, "mercury": 0.0009, "arsenic": 0.006 },
+  { "location": "Bad Sample - no arsenic", "timestamp": "2026-12-23T13:00:00", "ph": 7.4, "turbidity": 2.0, "temperature": 20, "do": 7.8, "bod": 1.8, "lead": 0.003, "mercury": 0.0003 }
+]

@@ -69,9 +69,9 @@ export const Dashboard = () => {
   // Pie chart risk distribution slices
   const riskDistributionSlices = dashboardSummary
     ? [
-        { name: 'Safe (≥75%)', value: dashboardSummary.safeCount || 0, color: '#10b981' },
-        { name: 'Moderate (40–74%)', value: dashboardSummary.moderateCount || 0, color: '#f59e0b' },
-        { name: 'Critical (<40%)', value: dashboardSummary.criticalCount || 0, color: '#f43f5e' }
+        { name: 'Safe', value: dashboardSummary.safeCount || 0, color: '#10b981' },
+        { name: 'Moderate', value: dashboardSummary.moderateCount || 0, color: '#f59e0b' },
+        { name: 'Critical', value: dashboardSummary.criticalCount || 0, color: '#f43f5e' }
       ]
     : [];
 
@@ -154,7 +154,7 @@ export const Dashboard = () => {
           </div>
           <div className="mt-3">
             <span className="text-3xl font-black text-rose-600">{dashboardSummary?.criticalCount || 0}</span>
-            <span className="text-xs text-slate-400 ml-2 font-medium">samples &lt;40%</span>
+            <span className="text-xs text-slate-400 ml-2 font-medium">samples</span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2">Immediate treatment triggers active</p>
         </div>
