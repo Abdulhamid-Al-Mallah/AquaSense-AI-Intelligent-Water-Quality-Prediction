@@ -10,6 +10,8 @@ import {
   Sparkles
 } from 'lucide-react';
 import apiClient from '../services/api';
+import { BatchTable } from '../components/BatchTable';
+import { SaveSamplesButton } from '../components/SaveSamplesButton';
 
 // Realistic sample presets for quick demonstrations
 const DEMO_PRESET_SAMPLES = {
@@ -77,6 +79,11 @@ export const Analyze = () => {
   const [rawJsonText, setRawJsonText] = useState('');
   const [parsedBatchSamples, setParsedBatchSamples] = useState([]);
   const [batchParseError, setBatchParseError] = useState('');
+  const [batchResults, setBatchResults] = useState(null); // { records, rejected, isSaved }
+
+  // Latest manual analysis, kept separate from the database until it is saved
+  const [manualAnalysis, setManualAnalysis] = useState(null); // { record, isSaved }
+  const [isSaving, setIsSaving] = useState(false);
 
   // ML Prediction Execution State
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -92,9 +99,11 @@ export const Analyze = () => {
   const handleSelectPreset = (presetKey) => {
     if (!presetKey || !DEMO_PRESET_SAMPLES[presetKey]) return;
     setSampleFormData(DEMO_PRESET_SAMPLES[presetKey].data);
+    setManualAnalysis(null);
   };
 
   const handleFormFieldChange = (fieldName, newValue) => {
+    setManualAnalysis(null); // Edited values must be analyzed again before saving
     setSampleFormData((previousState) => ({
       ...previousState,
       [fieldName]: fieldName === 'location' ? newValue : (newValue === '' ? '' : Number(newValue))
@@ -108,11 +117,13 @@ export const Analyze = () => {
     setSubmissionError('');
     setPredictionResult(null);
     setSimulationResult(null);
+    setManualAnalysis(null);
 
     try {
-      const response = await apiClient.post('/predict', sampleFormData);
+      const response = await apiClient.post('/predict/simulate', sampleFormData);
       if (response.data?.success) {
         setPredictionResult(response.data.data);
+        setManualAnalysis({ record: response.data.data, isSaved: false });
         setTreatmentSimulatorValues({ ...sampleFormData });
       }
     } catch (requestError) {
@@ -121,6 +132,12 @@ export const Analyze = () => {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  // Replace the batch and clear results that belonged to the previous one
+  const loadBatchSamples = (samples) => {
+    setParsedBatchSamples(samples);
+    setBatchResults(null);
   };
 
   // Handle Uploading a .json or .csv file
@@ -155,6 +172,7 @@ export const Analyze = () => {
             if (low.includes('merc')) return 'mercury';
             if (low.includes('arsen')) return 'arsenic';
             if (low.includes('loc')) return 'location';
+            if (low === 'timestamp' || low === 'date') return 'timestamp';
             return h;
           });
 
@@ -168,8 +186,11 @@ export const Analyze = () => {
               const val = values[idx];
               if (hdr === 'location') {
                 rowObj.location = val || 'Imported Station';
+              } else if (hdr === 'timestamp') {
+                if (val) rowObj.timestamp = val;
               } else {
-                rowObj[hdr] = isNaN(Number(val)) ? 0 : Number(val);
+                // Keep missing or non-numeric values as null so the server rejects the row
+                rowObj[hdr] = val === '' || isNaN(Number(val)) ? null : Number(val);
               }
             });
             parsedRows.push(rowObj);
@@ -179,14 +200,14 @@ export const Analyze = () => {
             throw new Error('No valid numeric data rows could be extracted from the CSV file.');
           }
 
-          setParsedBatchSamples(parsedRows);
+          loadBatchSamples(parsedRows);
           setRawJsonText(JSON.stringify(parsedRows.slice(0, 5), null, 2) + `\n// ... (${parsedRows.length} total rows parsed from ${uploadedFile.name})`);
         } else {
           const parsedContent = JSON.parse(textContent);
           if (!Array.isArray(parsedContent)) {
             throw new Error('The uploaded JSON file must contain an array of sample objects.');
           }
-          setParsedBatchSamples(parsedContent);
+          loadBatchSamples(parsedContent);
           setRawJsonText(JSON.stringify(parsedContent, null, 2));
         }
       } catch (parseError) {
@@ -201,7 +222,7 @@ export const Analyze = () => {
     setRawJsonText(text);
     setBatchParseError('');
     if (!text.trim()) {
-      setParsedBatchSamples([]);
+      loadBatchSamples([]);
       return;
     }
     try {
@@ -209,35 +230,34 @@ export const Analyze = () => {
       if (!Array.isArray(parsedContent)) {
         throw new Error('Pasted text must be a JSON array of sample objects.');
       }
-      setParsedBatchSamples(parsedContent);
+      loadBatchSamples(parsedContent);
     } catch (parseError) {
+      loadBatchSamples([]);
       setBatchParseError(parseError.message);
     }
   };
 
-  // Submit Bulk Batch to Backend
+  // Show one batch sample in the result panel and load it into the simulator
+  const handleSelectBatchRecord = (record) => {
+    const { location, ph, turbidity, temperature, do: dissolvedOxygen, bod, lead, mercury, arsenic } = record;
+    setSimulationResult(null);
+    setPredictionResult(record);
+    setTreatmentSimulatorValues({ location, ph, turbidity, temperature, do: dissolvedOxygen, bod, lead, mercury, arsenic });
+  };
+
+  // Analyze the batch without saving it
   const handleBatchSubmit = async () => {
     if (parsedBatchSamples.length === 0) return;
     setIsAnalyzing(true);
     setSubmissionError('');
+    setBatchResults(null);
 
     try {
-      const response = await apiClient.post('/predict', parsedBatchSamples);
+      const response = await apiClient.post('/predict/batch/simulate', { samples: parsedBatchSamples });
       if (response.data?.success) {
-        const lastSample = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
-        setPredictionResult(lastSample);
-        setTreatmentSimulatorValues({
-          location: lastSample.location,
-          ph: lastSample.ph,
-          turbidity: lastSample.turbidity,
-          temperature: lastSample.temperature,
-          do: lastSample.do,
-          bod: lastSample.bod,
-          lead: lastSample.lead,
-          mercury: lastSample.mercury,
-          arsenic: lastSample.arsenic
-        });
-        alert(`Successfully processed and saved ${response.data.count || parsedBatchSamples.length} water samples.`);
+        const { data: records, rejected = [] } = response.data;
+        setBatchResults({ records, rejected, isSaved: false });
+        handleSelectBatchRecord(records[0]);
       }
     } catch (requestError) {
       const message = requestError.response?.data?.error || requestError.message || 'Batch prediction failed.';
@@ -247,18 +267,42 @@ export const Analyze = () => {
     }
   };
 
+  // Store analyzed samples. The server recalculates each score before saving it.
+  const saveSamples = async (records, onSaved) => {
+    setIsSaving(true);
+    setSubmissionError('');
+    try {
+      await apiClient.post('/predict/batch', { samples: records });
+      onSaved();
+    } catch (saveError) {
+      setSubmissionError(saveError.response?.data?.error || 'The samples could not be saved.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveManualSample = () =>
+    saveSamples([manualAnalysis.record], () =>
+      setManualAnalysis((current) => (current === manualAnalysis ? { ...current, isSaved: true } : current))
+    );
+
+  const handleSaveBatch = () =>
+    saveSamples(batchResults.records, () =>
+      setBatchResults((current) => (current === batchResults ? { ...current, isSaved: true } : current))
+    );
+
   // Re-run inference with adjusted simulator parameters
   const handleRunTreatmentSimulation = async () => {
     if (!treatmentSimulatorValues) return;
     setIsSimulating(true);
 
     try {
-      const response = await apiClient.post('/predict', treatmentSimulatorValues);
+      const response = await apiClient.post('/predict/simulate', treatmentSimulatorValues);
       if (response.data?.success) {
         setSimulationResult(response.data.data);
       }
     } catch (simulationError) {
-      console.error('Treatment simulation error:', simulationError.message);
+      setSubmissionError(simulationError.response?.data?.error || 'Simulation could not be completed.');
     } finally {
       setIsSimulating(false);
     }
@@ -506,6 +550,17 @@ export const Analyze = () => {
                   )}
                 </button>
               </form>
+
+              <div className="mt-3">
+                <SaveSamplesButton
+                  label="Save Sample to Database"
+                  isSaved={Boolean(manualAnalysis?.isSaved)}
+                  isSaving={isSaving}
+                  disabled={!manualAnalysis}
+                  hint={manualAnalysis ? 'Analyzed but not saved yet.' : 'Analyze the sample first, then save it.'}
+                  onSave={handleSaveManualSample}
+                />
+              </div>
             </div>
           ) : (
             /* Bulk CSV / JSON Tab */
@@ -541,7 +596,8 @@ export const Analyze = () => {
                         DEMO_PRESET_SAMPLES.industrialEffluent.data
                       ];
                       setRawJsonText(JSON.stringify(demoArray, null, 2));
-                      setParsedBatchSamples(demoArray);
+                      setBatchParseError('');
+                      loadBatchSamples(demoArray);
                     }}
                     className="text-[11px] text-sky-600 hover:underline font-semibold"
                   >
@@ -558,39 +614,14 @@ export const Analyze = () => {
                 {batchParseError && <p className="text-xs text-rose-500 mt-1 font-semibold">{batchParseError}</p>}
               </div>
 
-              {/* Table Preview of Batch Rows */}
+              {/* Every uploaded sample with its percentage */}
               {parsedBatchSamples.length > 0 && (
-                <div>
-                  <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Parsed Batch Preview ({parsedBatchSamples.length} rows)
-                  </h3>
-                  <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-48">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 sticky top-0 border-b border-slate-200">
-                        <tr>
-                          <th className="p-2">Location</th>
-                          <th className="p-2">pH</th>
-                          <th className="p-2">Turbidity</th>
-                          <th className="p-2">DO</th>
-                          <th className="p-2">Lead</th>
-                          <th className="p-2">Mercury</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {parsedBatchSamples.slice(0, 5).map((rowItem, index) => (
-                          <tr key={index}>
-                            <td className="p-2 font-medium">{rowItem.location || 'N/A'}</td>
-                            <td className="p-2">{rowItem.ph ?? rowItem.pH}</td>
-                            <td className="p-2">{rowItem.turbidity ?? rowItem['Turbidity (NTU)']}</td>
-                            <td className="p-2">{rowItem.do ?? rowItem['DO (mg/L)']}</td>
-                            <td className="p-2">{rowItem.lead ?? rowItem['Lead (mg/L)']}</td>
-                            <td className="p-2">{rowItem.mercury ?? rowItem['Mercury (mg/L)']}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <BatchTable
+                  samples={parsedBatchSamples}
+                  results={batchResults}
+                  selectedRecord={predictionResult}
+                  onSelectRecord={handleSelectBatchRecord}
+                />
               )}
 
               <button
@@ -603,11 +634,20 @@ export const Analyze = () => {
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                 ) : (
                   <>
-                    <span>Submit Batch for ML Prediction</span>
+                    <span>Analyze Batch</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
+
+              <SaveSamplesButton
+                label={`Save ${batchResults ? batchResults.records.length : ''} Samples to Database`.replace('  ', ' ')}
+                isSaved={Boolean(batchResults?.isSaved)}
+                isSaving={isSaving}
+                disabled={!batchResults}
+                hint={batchResults ? 'Analyzed but not saved yet.' : 'Analyze the batch first, then save it.'}
+                onSave={handleSaveBatch}
+              />
             </div>
           )}
 

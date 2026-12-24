@@ -140,32 +140,32 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
     actionRecommendations.push('Maintain regular monitoring and standard routine UV or chlorination disinfection.');
   }
 
-  // Determine overall risk category
+  // Determine overall risk category from the model score
   let calculatedRiskStatus = 'Safe';
   if (drinkabilityScore !== null) {
-    if (drinkabilityScore >= 75) {
-      calculatedRiskStatus = 'Safe';
-    } else if (drinkabilityScore >= 40) {
-      calculatedRiskStatus = 'Moderate';
-    } else {
+    if (drinkabilityScore < 40) {
       calculatedRiskStatus = 'Critical';
+    } else if (drinkabilityScore < 75) {
+      calculatedRiskStatus = 'Moderate';
     }
-  } else {
-    const hasDangerousHeavyMetals =
-      leadConcentration > WATER_SAFETY_LIMITS.MAXIMUM_LEAD_MG_L ||
-      mercuryConcentration > WATER_SAFETY_LIMITS.MAXIMUM_MERCURY_MG_L ||
-      arsenicConcentration > WATER_SAFETY_LIMITS.MAXIMUM_ARSENIC_MG_L;
+  }
 
-    if (hasDangerousHeavyMetals) {
-      calculatedRiskStatus = 'Critical';
-    } else if (
-      turbidityValue > WATER_SAFETY_LIMITS.MAXIMUM_TURBIDITY_NTU ||
-      biologicalOxygenDemand > WATER_SAFETY_LIMITS.MAXIMUM_BIOCHEMICAL_DEMAND_MG_L ||
-      phValue < WATER_SAFETY_LIMITS.MINIMUM_SAFE_PH ||
-      phValue > WATER_SAFETY_LIMITS.MAXIMUM_SAFE_PH
-    ) {
-      calculatedRiskStatus = 'Moderate';
-    }
+  // Safety limits override the model: a high score can never hide an exceeded limit.
+  const hasDangerousHeavyMetals =
+    leadConcentration > WATER_SAFETY_LIMITS.MAXIMUM_LEAD_MG_L ||
+    mercuryConcentration > WATER_SAFETY_LIMITS.MAXIMUM_MERCURY_MG_L ||
+    arsenicConcentration > WATER_SAFETY_LIMITS.MAXIMUM_ARSENIC_MG_L;
+  const exceedsOtherLimits =
+    turbidityValue > WATER_SAFETY_LIMITS.MAXIMUM_TURBIDITY_NTU ||
+    biologicalOxygenDemand > WATER_SAFETY_LIMITS.MAXIMUM_BIOCHEMICAL_DEMAND_MG_L ||
+    dissolvedOxygenValue < WATER_SAFETY_LIMITS.MINIMUM_DISSOLVED_OXYGEN_MG_L ||
+    phValue < WATER_SAFETY_LIMITS.MINIMUM_SAFE_PH ||
+    phValue > WATER_SAFETY_LIMITS.MAXIMUM_SAFE_PH;
+
+  if (hasDangerousHeavyMetals) {
+    calculatedRiskStatus = 'Critical';
+  } else if (exceedsOtherLimits && calculatedRiskStatus === 'Safe') {
+    calculatedRiskStatus = 'Moderate';
   }
 
   // An outlier is a review signal; it should not be presented as a confirmed safe result.

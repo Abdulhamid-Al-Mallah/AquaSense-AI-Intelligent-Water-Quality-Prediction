@@ -11,6 +11,9 @@ import {
   Droplet
 } from 'lucide-react';
 import apiClient from '../services/api';
+import { Pagination } from '../components/Pagination';
+
+const PAGE_SIZE = 10;
 
 export const History = () => {
   const [auditRecords, setAuditRecords] = useState([]);
@@ -21,17 +24,20 @@ export const History = () => {
   // Search and Filter Criteria State
   const [searchLocationQuery, setSearchLocationQuery] = useState('');
   const [filterRiskCategory, setFilterRiskCategory] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
 
   const fetchAuditRecords = async () => {
     try {
       setIsLoading(true);
-      const queryParameters = new URLSearchParams();
+      const queryParameters = new URLSearchParams({ page, limit: PAGE_SIZE });
       if (searchLocationQuery) queryParameters.append('location', searchLocationQuery);
       if (filterRiskCategory) queryParameters.append('riskStatus', filterRiskCategory);
 
       const response = await apiClient.get(`/history?${queryParameters.toString()}`);
       if (response.data?.success) {
         setAuditRecords(response.data.data);
+        setTotalRecords(response.data.total);
       }
     } catch (fetchError) {
       console.error('Error fetching audit history:', fetchError.message);
@@ -42,7 +48,7 @@ export const History = () => {
 
   useEffect(() => {
     fetchAuditRecords();
-  }, [searchLocationQuery, filterRiskCategory]);
+  }, [searchLocationQuery, filterRiskCategory, page]);
 
   const handleDeleteRecord = async (recordId) => {
     const isConfirmed = window.confirm('Are you sure you want to permanently delete this water-quality record?');
@@ -50,7 +56,12 @@ export const History = () => {
 
     try {
       await apiClient.delete(`/history/${recordId}`);
-      setAuditRecords((previousList) => previousList.filter((record) => record._id !== recordId));
+      // Step back when the last record of the last page was deleted
+      if (auditRecords.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        fetchAuditRecords();
+      }
     } catch (deleteError) {
       const errorMessage = deleteError.response?.data?.error || 'Failed to delete record.';
       alert(errorMessage);
@@ -80,7 +91,10 @@ export const History = () => {
           <input
             type="text"
             value={searchLocationQuery}
-            onChange={(event) => setSearchLocationQuery(event.target.value)}
+            onChange={(event) => {
+              setSearchLocationQuery(event.target.value);
+              setPage(1);
+            }}
             placeholder="Search by Sampling Site or Station name..."
             className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 font-medium"
           />
@@ -90,13 +104,16 @@ export const History = () => {
           <Filter className="w-4 h-4 text-slate-400 shrink-0" />
           <select
             value={filterRiskCategory}
-            onChange={(event) => setFilterRiskCategory(event.target.value)}
+            onChange={(event) => {
+              setFilterRiskCategory(event.target.value);
+              setPage(1);
+            }}
             className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-sky-500"
           >
             <option value="">All Risk Classifications</option>
-            <option value="Safe">Safe (≥75%)</option>
-            <option value="Moderate">Moderate (40–74%)</option>
-            <option value="Critical">Critical (&lt;40%)</option>
+            <option value="Safe">Safe</option>
+            <option value="Moderate">Moderate</option>
+            <option value="Critical">Critical</option>
           </select>
         </div>
       </div>
@@ -245,6 +262,10 @@ export const History = () => {
           </div>
         )}
       </div>
+
+      {totalRecords > 0 && (
+        <Pagination page={page} pageSize={PAGE_SIZE} totalItems={totalRecords} onPageChange={setPage} />
+      )}
 
       {/* Lab Certificate Print Modal */}
       {selectedRecordForCertificate && (

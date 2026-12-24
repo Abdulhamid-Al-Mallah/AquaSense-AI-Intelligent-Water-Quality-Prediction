@@ -4,125 +4,96 @@ import json
 import warnings
 warnings.filterwarnings("ignore")
 import joblib
-import pandas as pd
 import numpy as np
 
-def run_prediction():
-    try:
-        # Step 1: Ensure arguments are provided
-        if len(sys.argv) < 2:
-            error_message = {
-                "success": False,
-                "error": "Missing input argument. Please provide a JSON string of water parameters."
-            }
-            print(json.dumps(error_message))
-            sys.exit(1)
+# The exact 8 physical and chemical parameters, in the order used for training
+REQUIRED_PARAMETERS = ['pH', 'Turbidity', 'Temperature', 'DO', 'BOD', 'Lead', 'Mercury', 'Arsenic']
 
-        input_json_string = sys.argv[1]
-        input_data = json.loads(input_json_string)
+# Alternative spelling mappings to handle various key conventions
+ALTERNATIVE_KEY_NAMES = {
+    'Turbidity': ['Turbidity (NTU)', 'turbidity'],
+    'Temperature': ['Temperature (°C)', 'Temperature (Â°C)', 'temperature'],
+    'DO': ['DO (mg/L)', 'do', 'dissolvedOxygen'],
+    'BOD': ['BOD (mg/L)', 'bod', 'biochemicalOxygenDemand'],
+    'Lead': ['Lead (mg/L)', 'lead'],
+    'Mercury': ['Mercury (mg/L)', 'mercury'],
+    'Arsenic': ['Arsenic (mg/L)', 'arsenic'],
+    'pH': ['ph', 'PH']
+}
 
-        # Step 2: The exact 8 physical and chemical parameters required by the trained model
-        required_parameters = [
-            'pH',
-            'Turbidity',
-            'Temperature',
-            'DO',
-            'BOD',
-            'Lead',
-            'Mercury',
-            'Arsenic'
-        ]
+# Class weights: Class 0 = 100% clean, Class 1 = 50% clean, Class 2 = 0% clean
+DRINKABILITY_WEIGHTS = np.array([1.0, 0.5, 0.0])
 
-        # Alternative spelling mappings to handle various frontend key conventions
-        alternative_key_names = {
-            'Turbidity': ['Turbidity (NTU)', 'turbidity'],
-            'Temperature': ['Temperature (°C)', 'Temperature (Â°C)', 'temperature'],
-            'DO': ['DO (mg/L)', 'do', 'dissolvedOxygen'],
-            'BOD': ['BOD (mg/L)', 'bod', 'biochemicalOxygenDemand'],
-            'Lead': ['Lead (mg/L)', 'lead'],
-            'Mercury': ['Mercury (mg/L)', 'mercury'],
-            'Arsenic': ['Arsenic (mg/L)', 'arsenic'],
-            'pH': ['ph', 'PH']
-        }
 
-        # Extract values in the exact feature order
-        ordered_feature_values = []
-        for parameter_name in required_parameters:
-            found_value = None
-            if parameter_name in input_data:
-                found_value = input_data[parameter_name]
-            else:
-                for alias in alternative_key_names.get(parameter_name, []):
-                    if alias in input_data:
-                        found_value = input_data[alias]
-                        break
+def extract_features(sample):
+    """Returns the 8 feature values of one sample in training order."""
+    feature_values = []
+    for parameter_name in REQUIRED_PARAMETERS:
+        for key in [parameter_name] + ALTERNATIVE_KEY_NAMES[parameter_name]:
+            if sample.get(key) is not None:
+                feature_values.append(float(sample[key]))
+                break
+        else:
+            raise ValueError(f"Required water parameter '{parameter_name}' was not provided.")
+    return feature_values
 
-            if found_value is None:
-                raise ValueError(f"Required water parameter '{parameter_name}' was not provided.")
-            
-            ordered_feature_values.append(float(found_value))
 
-        # Step 3: Load serialized scaler, model, and anomaly detector artifacts
-        current_script_directory = os.path.dirname(os.path.abspath(__file__))
-        scaler_file_path = os.path.join(current_script_directory, "scaler.pkl")
-        model_file_path = os.path.join(current_script_directory, "model.pkl")
-        anomaly_file_path = os.path.join(current_script_directory, "anomaly_detector.pkl")
+def load_artifact(file_name):
+    artifact_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), file_name)
+    return joblib.load(artifact_path) if os.path.exists(artifact_path) else None
 
-        if not os.path.exists(scaler_file_path) or not os.path.exists(model_file_path):
-            raise FileNotFoundError("Model or Scaler (.pkl) files not found in backend/ml-predict directory.")
 
-        scaler = joblib.load(scaler_file_path)
-        trained_model = joblib.load(model_file_path)
+def predict_samples(samples):
+    """Predicts all samples together so the model files are loaded only once."""
+    scaler = load_artifact("scaler.pkl")
+    trained_model = load_artifact("model.pkl")
+    anomaly_detector = load_artifact("anomaly_detector.pkl")
+    if scaler is None or trained_model is None:
+        raise FileNotFoundError("Model or Scaler (.pkl) files not found in backend/ml-predict directory.")
 
-        # Step 4: Scale features and calculate continuous drinkability score
-        features_matrix = np.array([ordered_feature_values])
-        scaled_features = scaler.transform(features_matrix)
+    scaled_features = scaler.transform(np.array([extract_features(sample) for sample in samples]))
 
-        # Probabilities across [Class 0: Clean, Class 1: Moderate, Class 2: Polluted]
-        class_probabilities = trained_model.predict_proba(scaled_features)[0]
+    # Probabilities across [Class 0: Clean, Class 1: Moderate, Class 2: Polluted]
+    class_probabilities = trained_model.predict_proba(scaled_features)
+    drinkability_scores = np.clip(class_probabilities @ DRINKABILITY_WEIGHTS * 100.0, 0.0, 100.0)
+    predicted_classes = trained_model.predict(scaled_features)
 
-        # Class weights: Class 0 = 100% clean, Class 1 = 50% clean, Class 2 = 0% clean
-        drinkability_weights = np.array([1.0, 0.5, 0.0])
-        raw_drinkability_score = float(np.dot(class_probabilities, drinkability_weights) * 100.0)
-        final_drinkability_score = round(max(0.0, min(100.0, raw_drinkability_score)), 2)
+    # IsolationForest returns -1 for anomaly, 1 for inlier. Its decision function is negative
+    # for outliers, so it is flipped into a 0-1 score where higher = more anomalous.
+    anomaly_flags = np.zeros(len(samples), dtype=bool)
+    anomaly_scores = np.zeros(len(samples))
+    if anomaly_detector is not None:
+        anomaly_flags = anomaly_detector.predict(scaled_features) == -1
+        anomaly_scores = np.clip(-anomaly_detector.decision_function(scaled_features) * 2.0, 0.0, 1.0)
 
-        predicted_class_integer = int(trained_model.predict(scaled_features)[0])
-
-        # Step 5: Multivariate Anomaly Detection (Isolation Forest)
-        is_anomaly = False
-        anomaly_score = 0.0
-        if os.path.exists(anomaly_file_path):
-            anomaly_detector = joblib.load(anomaly_file_path)
-            # IsolationForest returns -1 for anomaly, 1 for inlier
-            anomaly_pred = anomaly_detector.predict(scaled_features)[0]
-            is_anomaly = bool(anomaly_pred == -1)
-            # Decision function: negative values indicate outliers
-            raw_score = float(anomaly_detector.decision_function(scaled_features)[0])
-            # Normalize to an intuitive positive anomaly score where higher = more anomalous
-            anomaly_score = round(float(max(0.0, min(1.0, -raw_score * 2.0))), 4)
-
-        # Step 6: Output JSON string for Node.js child process to read from stdout
-        response_data = {
-            "success": True,
-            "drinkabilityScore": final_drinkability_score,
-            "predictedClass": predicted_class_integer,
-            "isAnomaly": is_anomaly,
-            "anomalyScore": anomaly_score,
+    return [
+        {
+            "drinkabilityScore": round(float(drinkability_scores[i]), 2),
+            "predictedClass": int(predicted_classes[i]),
+            "isAnomaly": bool(anomaly_flags[i]),
+            "anomalyScore": round(float(anomaly_scores[i]), 4),
             "classProbabilities": {
-                "class0_clean": round(float(class_probabilities[0]), 4),
-                "class1_moderate": round(float(class_probabilities[1]), 4),
-                "class2_polluted": round(float(class_probabilities[2]), 4)
+                "class0_clean": round(float(class_probabilities[i][0]), 4),
+                "class1_moderate": round(float(class_probabilities[i][1]), 4),
+                "class2_polluted": round(float(class_probabilities[i][2]), 4)
             }
         }
-        print(json.dumps(response_data))
+        for i in range(len(samples))
+    ]
 
+
+def run_prediction():
+    """Reads one sample (object) or many (array) from the argument or stdin and prints JSON."""
+    try:
+        input_data = json.loads(sys.argv[1] if len(sys.argv) > 1 else sys.stdin.buffer.read())
+        if isinstance(input_data, list):
+            print(json.dumps({"success": True, "predictions": predict_samples(input_data)}))
+        else:
+            print(json.dumps({"success": True, **predict_samples([input_data])[0]}))
     except Exception as general_error:
-        failure_response = {
-            "success": False,
-            "error": str(general_error)
-        }
-        print(json.dumps(failure_response))
+        print(json.dumps({"success": False, "error": str(general_error)}))
         sys.exit(1)
+
 
 if __name__ == "__main__":
     run_prediction()

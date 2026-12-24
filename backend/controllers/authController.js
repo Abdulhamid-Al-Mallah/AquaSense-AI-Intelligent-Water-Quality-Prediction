@@ -1,6 +1,16 @@
 import jwt from 'jsonwebtoken';
 import asyncHandler from 'express-async-handler';
 import User from '../models/User.js';
+import { validateLoginInput, validateRegistrationInput } from '../utils/authValidator.js';
+
+// Sends one readable message plus per-field messages for the client forms
+function sendValidationErrors(response, errors) {
+  return response.status(400).json({
+    success: false,
+    error: Object.values(errors).join(' '),
+    fields: errors
+  });
+}
 
 /**
  * Creates a signed JSON Web Token (JWT) valid for 30 days.
@@ -21,12 +31,9 @@ export function createAuthenticationToken(userId) {
  * Route: POST /api/auth/register
  */
 export const registerUser = asyncHandler(async (request, response) => {
-  const { name, email, password } = request.body;
-
-  if (!name || !email || !password) {
-    response.status(400);
-    throw new Error('Please provide full name, email address, and password.');
-  }
+  const { isValid, errors, values } = validateRegistrationInput(request.body);
+  if (!isValid) return sendValidationErrors(response, errors);
+  const { name, email, password } = values;
 
   const existingUser = await User.findOne({ email });
   if (existingUser) {
@@ -35,8 +42,8 @@ export const registerUser = asyncHandler(async (request, response) => {
   }
 
   const newUser = await User.create({
-    name: name.trim(),
-    email: email.trim().toLowerCase(),
+    name,
+    email,
     password,
     role: 'analyst'
   });
@@ -60,15 +67,12 @@ export const registerUser = asyncHandler(async (request, response) => {
  * Route: POST /api/auth/login
  */
 export const loginUser = asyncHandler(async (request, response) => {
-  const { email, password } = request.body;
-
-  if (!email || !password) {
-    response.status(400);
-    throw new Error('Please enter both your email address and password.');
-  }
+  const { isValid, errors, values } = validateLoginInput(request.body);
+  if (!isValid) return sendValidationErrors(response, errors);
+  const { email, password } = values;
 
   // Lookup user and explicitly include password for bcrypt comparison
-  const userRecord = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
+  const userRecord = await User.findOne({ email }).select('+password');
   if (!userRecord) {
     response.status(401);
     throw new Error('Invalid email address or password.');
