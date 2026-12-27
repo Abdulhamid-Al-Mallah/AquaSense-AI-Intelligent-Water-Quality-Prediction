@@ -5,10 +5,9 @@ import {
   FlaskConical,
   History,
   LogOut,
-  ShieldCheck,
   User,
-  Activity,
-  Droplet
+  Droplet,
+  MapPin
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,18 +22,19 @@ export const Layout = () => {
 
   const navLinks = [
     { to: '/', label: 'Overview & Analytics', icon: LayoutDashboard, end: true },
+    { to: '/stations', label: 'Stations', icon: MapPin },
     { to: '/analyze', label: 'Lab & What-If Simulator', icon: FlaskConical },
     { to: '/history', label: 'Audit Logs & Reports', icon: History }
   ];
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
+    <div className="flex flex-col lg:flex-row h-screen bg-slate-50 overflow-hidden font-sans">
       {/* Deep Navy/Slate Sidebar */}
-      <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between shrink-0 no-print">
-        <div>
+      <aside className="w-full lg:w-64 bg-slate-900 border-r border-slate-800 flex lg:flex-col items-center lg:items-stretch justify-between shrink-0 no-print">
+        <div className="flex lg:block items-center min-w-0">
           {/* Logo & Header */}
-          <div className="px-6 py-5 border-b border-slate-800 flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <div className="hidden lg:flex px-6 py-5 border-b border-slate-800 items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-sky-500 flex items-center justify-center">
               <Droplet className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -47,8 +47,7 @@ export const Layout = () => {
           </div>
 
           {/* Navigation Items */}
-          <nav className="p-4 space-y-1.5">
-            <div className="px-3 pb-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Operational Suite</div>
+          <nav className="flex lg:block p-2 lg:p-4 gap-1 lg:space-y-1.5">
             {navLinks.map((item) => {
               const Icon = item.icon;
               return (
@@ -56,6 +55,7 @@ export const Layout = () => {
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  aria-label={item.label}
                   className={({ isActive }) =>
                     `flex items-center space-x-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
                       isActive
@@ -65,7 +65,7 @@ export const Layout = () => {
                   }
                 >
                   <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
+                  <span className="hidden lg:inline">{item.label}</span>
                 </NavLink>
               );
             })}
@@ -73,17 +73,13 @@ export const Layout = () => {
         </div>
 
         {/* User Card & Logout Footer */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/40">
-          <div className="flex items-center space-x-3 mb-3 px-2">
+        <div className="p-2 lg:p-4 lg:border-t border-slate-800 lg:bg-slate-950/40">
+          <div className="hidden lg:flex items-center space-x-3 mb-3 px-2">
             <div className="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
               <User className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-slate-200 truncate">{user?.name || 'Lab Analyst'}</p>
-              <div className="flex items-center space-x-1 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wide">Lab Analyst</p>
-              </div>
             </div>
           </div>
 
@@ -98,32 +94,10 @@ export const Layout = () => {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Operational Bar */}
-        <header className="h-14 bg-white border-b border-slate-200 px-8 flex items-center justify-between shrink-0 no-print">
-          <div className="flex items-center space-x-2">
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="text-xs font-semibold text-slate-600">Decision Engine: XGBoost</span>
-          </div>
-
-          <div className="flex items-center space-x-4 text-xs text-slate-500">
-            <div className="flex items-center space-x-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>WHO Standard Compliance Mode</span>
-            </div>
-            <span className="text-slate-300">|</span>
-            <div className="flex items-center space-x-1.5">
-              <Activity className="w-4 h-4 text-sky-600" />
-              <span>API Gateway: Online</span>
-            </div>
-          </div>
-        </header>
-
+      {/* relative keeps hidden screen-reader text inside this area, so the window itself never scrolls */}
+      <main className="relative flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Dynamic Outlet */}
-        <div className="p-8 flex-1">
+        <div className="p-4 lg:p-8 flex-1">
           <Outlet />
         </div>
       </main>

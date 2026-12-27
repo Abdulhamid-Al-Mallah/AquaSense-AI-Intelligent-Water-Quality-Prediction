@@ -1,14 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pagination } from './Pagination';
+import { StatusBadge } from './dashboard/StatusBadge';
 
 const PAGE_SIZE = 10;
-
-const STATUS_STYLES = {
-  Safe: 'bg-emerald-100 text-emerald-800',
-  Moderate: 'bg-amber-100 text-amber-800',
-  Critical: 'bg-rose-100 text-rose-800',
-  Skipped: 'bg-slate-200 text-slate-700'
-};
 
 // Accepts both the app's field names and the original dataset column names
 const MEASUREMENTS = [
@@ -61,19 +55,19 @@ export const BatchTable = ({ samples, results, selectedRecord, onSelectRecord })
     const countByStatus = (status) => records.filter((record) => record.riskStatus === status).length;
     const average = records.reduce((total, record) => total + record.drinkabilityScore, 0) / records.length;
     summary = [
-      { label: 'Overall average', value: `${average.toFixed(2)}%`, color: 'text-sky-600' },
+      { label: 'Overall average', value: `${average.toFixed(2)}%`, color: 'text-slate-900' },
       { label: 'Analyzed', value: records.length, color: 'text-slate-900' },
       { label: 'Skipped', value: rejected.length, color: 'text-slate-500' },
-      { label: 'Safe', value: countByStatus('Safe'), color: 'text-emerald-600' },
-      { label: 'Moderate', value: countByStatus('Moderate'), color: 'text-amber-600' },
-      { label: 'Critical', value: countByStatus('Critical'), color: 'text-rose-600' }
+      { label: 'Safe', value: countByStatus('Safe'), color: 'text-emerald-700' },
+      { label: 'Moderate', value: countByStatus('Moderate'), color: 'text-amber-700' },
+      { label: 'Critical', value: countByStatus('Critical'), color: 'text-rose-700' }
     ];
   }
 
   return (
     <div ref={panelRef} className="space-y-3 scroll-mt-4">
       <div>
-        <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+        <h3 className="card-title">
           {results ? 'Batch Results' : 'Batch Preview'} ({samples.length} samples)
         </h3>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -86,28 +80,28 @@ export const BatchTable = ({ samples, results, selectedRecord, onSelectRecord })
       {summary && (
         <div className="grid grid-cols-3 gap-2 text-center">
           {summary.map((item) => (
-            <div key={item.label} className="p-2 bg-slate-50 rounded-lg border border-slate-200">
-              <p className="text-[10px] font-bold text-slate-500 uppercase">{item.label}</p>
-              <p className={`text-base font-black ${item.color}`}>{item.value}</p>
+            <div key={item.label} className="inset">
+              <p className="text-xs font-semibold text-slate-500">{item.label}</p>
+              <p className={`text-lg font-black ${item.color}`}>{item.value}</p>
             </div>
           ))}
         </div>
       )}
 
       <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        <table className="w-full text-left text-xs whitespace-nowrap">
-          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+        <table className="data-table whitespace-nowrap">
+          <thead>
             <tr>
-              <th className="p-2">#</th>
-              <th className="p-2">Location</th>
-              <th className="p-2 text-right">Percentage</th>
-              <th className="p-2">Status</th>
+              <th>#</th>
+              <th>Location</th>
+              <th className="text-right">Model score</th>
+              <th>Status</th>
               {MEASUREMENTS.map(({ label }) => (
-                <th key={label} className="p-2 text-right">{label}</th>
+                <th key={label} className="text-right">{label}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {visibleRows.map(({ rowNumber, sample, error, record }) => {
               const status = error ? 'Skipped' : record?.riskStatus;
               const location = record?.location || sample?.location || sample?.Location || 'N/A';
@@ -119,24 +113,24 @@ export const BatchTable = ({ samples, results, selectedRecord, onSelectRecord })
                     record && record === selectedRecord ? 'bg-sky-50' : error ? 'bg-slate-50' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <td className="p-2 text-slate-500">{rowNumber}</td>
-                  <td className="p-2 font-semibold text-slate-800">
+                  <td className="text-slate-500">{rowNumber}</td>
+                  <td className="font-semibold text-slate-800">
                     {record ? <button type="button" className="hover:underline">{location}</button> : location}
                     {error && <p className="font-normal text-rose-700 whitespace-normal min-w-[10rem]">{error}</p>}
                   </td>
-                  <td className="p-2 text-right font-mono font-bold text-slate-900">
+                  <td className="text-right font-bold text-slate-900">
                     {record ? `${record.drinkabilityScore.toFixed(2)}%` : '—'}
                   </td>
-                  <td className="p-2">
+                  <td>
                     {status ? (
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_STYLES[status]}`}>{status}</span>
+                      <StatusBadge status={status} />
                     ) : (
                       '—'
                     )}
-                    {record?.isAnomaly && <span className="ml-1.5 text-[10px] font-semibold text-amber-700">Anomaly</span>}
+                    {record?.isAnomaly && <span className="ml-1.5 text-xs font-semibold text-amber-700">Unusual values</span>}
                   </td>
                   {MEASUREMENTS.map(({ label, keys }) => (
-                    <td key={label} className="p-2 text-right font-mono text-slate-600">{readMeasurement(sample, keys)}</td>
+                    <td key={label} className="text-right text-slate-600">{readMeasurement(sample, keys)}</td>
                   ))}
                 </tr>
               );

@@ -1,6 +1,5 @@
 # AquaSense AI: Intelligent Water Quality Prediction & Contamination Early-Warning System
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg?logo=python&logoColor=white)](https://python.org)
 [![Node.js: 18+](https://img.shields.io/badge/Node.js-18%2B-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org)
 [![React: 18](https://img.shields.io/badge/React-18-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
@@ -17,7 +16,6 @@ AquaSense AI is a full-stack, machine learning-driven decision-support platform 
 ---
 
 ## 👥 Project Team & Academic Supervision
-## 👥 Project Team & Academic Supervision
 - **Course:** SENG491 / SENG492 Senior Graduation Project
 - **Institution:** Hasan Kalyoncu University, Department of Software Engineering
 - **Supervisor:** Asst. Prof. Dr. Ali Karabaş
@@ -26,6 +24,21 @@ AquaSense AI is a full-stack, machine learning-driven decision-support platform 
   - Cemre Öztaş
   - Beyza Erkan
   - Helin Yüksel
+
+---
+
+## ✨ Features
+
+- **Lab & What-If Simulator:** analyze one sample or a CSV/JSON batch, then test how a treatment would change the result. Nothing is stored until it is saved.
+- **Treatment amounts:** each suggested treatment shows an estimated amount per liter and per 100 L. Alkalinity is optional (100 mg/L is assumed). The amounts are starting values for a jar test.
+- **Dashboard:** period and station filters, comparison with the previous period, stations that need attention, values close to a limit, overdue stations, and a short written summary produced by fixed rules.
+- **Station page:** the full history and latest measurements of one station.
+- **Sample page:** shows the full saved result of any sample: the model prediction and score, the checks, each value with its limit, the alerts, and the treatment with its amounts.
+- **Stations:** watches every station on one page, with filters for those that need action, are close to a limit, or have not been sampled for 7 days.
+- **Treatment on the station page:** shows the steps and amounts for an unsafe station and takes the new sample after the treatment. A safe sample solves the problem, and the page keeps the values before and after.
+- **Audit Logs & Reports:** search and filter saved samples, and export them as Excel, CSV or PDF.
+
+See [demo-samples/DEMO_GUIDE.md](demo-samples/DEMO_GUIDE.md) for a walkthrough with the expected results.
 
 ---
 
@@ -54,7 +67,7 @@ AquaSense AI operates as a 3-tier decoupled micro-architecture:
 └──────────────────────────────┘
 ```
 
-1. **Client Tier (`/frontend`):** Built with React 18, Tailwind CSS, Lucide icons, and Recharts. Features manual parameter entry, CSV/JSON batch ingestion, an interactive hypothetical "What-If" parameter simulation, and historical trend/location summary charts.
+1. **Client Tier (`/frontend`):** Built with React 18, Tailwind CSS, Lucide icons, and Recharts. Features manual parameter entry, CSV/JSON batch ingestion, an interactive "What-If" simulation, the dashboard and station pages, treatment, and report export.
 2. **Server Tier (`/backend`):** Express REST API configured with JSON Web Token (JWT) route protection, strict CORS origin filtering, input parameter sanity boundaries, and the WHO/EPA water safety advisory engine.
 3. **Machine Learning Tier (`/model-training` & `/backend/ml-predict`):** Serialized Python inference engine executing feature standardization, extreme gradient boosting (XGBoost), and multivariate anomaly detection (Isolation Forest).
 
@@ -64,7 +77,7 @@ AquaSense AI operates as a 3-tier decoupled micro-architecture:
 
 - **Dataset File:** `model-training/data/Water_Quality_Dataset.csv`
 - **Origin & Nature:** Downloaded from [Kaggle](https://www.kaggle.com/datasets/ziya07/water-quality-and-pollution-monitoring-dataset). The repository does not include an accredited laboratory certificate for these records; model results describe this dataset and do not establish performance on certified field measurements.
-- **Volume:** 1,000 hourly sequential records spanning 5 monitoring stations (`L1` through `L5`) for the 2024 calendar year.
+- **Volume:** 1,000 hourly sequential records spanning 5 monitoring stations (`L1` through `L5`) from 1 January to 11 February 2024.
 - **Physical & Chemical Features (8 Inputs):**
   1. pH (6.5 – 8.5 safe range)
   2. Turbidity (NTU, $\le 5.0$ safe limit)
@@ -103,7 +116,8 @@ Candidate models are compared on the 100-record validation fold:
 
 ## 🔒 Security & Access Control
 
-- **JWT Authentication Guard:** All sensitive endpoints (`/api/predict`, `/api/predict/batch`, `/api/history`, `/api/history/:id`, `/api/analytics/*`) require a valid HTTP `Authorization: Bearer <token>` header verified by `authMiddleware.js`.
+- **JWT Authentication Guard:** All sensitive endpoints (`/api/predict/*`, `/api/history/*`, `/api/analytics/*`, `/api/stations`) require a valid HTTP `Authorization: Bearer <token>` header verified by `authMiddleware.js`.
+- **Password Reset:** "Forgot password?" emails a 6-digit code that works for 15 minutes and allows 5 tries. Only a keyed hash of the code is stored, and changing the password ends all older sessions.
 - **CORS Allowlist:** Configured in `server.js` for the local frontend (`http://localhost:3000`, `http://127.0.0.1:3000`) and the configured `FRONTEND_URL`. CORS controls which browser origins may read API responses; it is not an authentication or CSRF control.
 - **Environment Isolation:** Credentials and secrets are managed via `.env`.
 
@@ -124,11 +138,9 @@ cd AquaSense-AI-Intelligent-Water-Quality-Prediction
 
 ### 2. Python ML Environment Setup
 ```bash
-cd model-training
-pip install -r requirements.txt
-# Run model training and export production artifacts (.pkl)
-python step4_model_comparison.py
-cd ..
+pip install -r model-training/requirements.txt
+# Optional: the trained model is already in backend/ml-predict. This trains and exports it again.
+python model-training/train_and_compare_models.py
 ```
 
 ### 3. Backend Setup
@@ -145,13 +157,20 @@ npm run dev
 cd ..
 ```
 
+#### Password reset emails (optional)
+Run `node setupEmail.js` in the `backend` folder and follow its steps. It asks for a Gmail address and a Google [app password](https://myaccount.google.com/apppasswords), sends a test email, and saves both in `backend/.env`. For another provider, set the `EMAIL_*` values in that file.
+
+Without this setup the reset still works: the code is shown in the backend window instead of being emailed.
+
 ### 4. Frontend Setup
 ```bash
 cd frontend
 npm ci
 npm run dev
 ```
-Open your browser at `http://localhost:3000`. There is no seeded default account. Register an account through the application, or use an account your team has explicitly created. The backend refuses to start if `JWT_SECRET` is missing or shorter than 32 characters.
+Open your browser at `http://localhost:3000`. On Windows, `start-app.cmd` starts the database, backend and frontend together once `backend/.env` exists.
+
+There is no seeded default account. Register an account through the application, or use an account your team has explicitly created. The backend refuses to start if `JWT_SECRET` is missing or shorter than 32 characters.
 
 ---
 
@@ -160,7 +179,7 @@ Open your browser at `http://localhost:3000`. There is no seeded default account
 To execute the test suites verifying software reliability and ML pipelines:
 
 ```bash
-# 1. Run backend validation, advisory, and ML integration checks
+# 1. Run backend validation, advisory, dashboard, station, and ML integration checks
 node backend/tests/run_tests.js
 
 # 2. Run Machine Learning Pipeline Tests (Dataset, Scaling, SMOTE, XGBoost, Anomaly)

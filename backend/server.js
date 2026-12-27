@@ -48,7 +48,6 @@ application.use(
   })
 );
 application.use(express.json({ limit: '5mb' }));
-application.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 // Health Check Endpoint
 application.get('/api/health', (request, response) => {
@@ -87,5 +86,3 @@ process.on('unhandledRejection', (unhandledError) => {
   console.error(`[AquaSense AI] Unhandled Rejection: ${unhandledError.message}`);
   serverInstance.close(() => process.exit(1));
 });
-
-export default application;

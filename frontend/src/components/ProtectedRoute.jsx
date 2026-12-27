@@ -11,7 +11,7 @@ export const ProtectedRoute = ({ children }) => {
       <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
         <div className="flex flex-col items-center space-y-4">
           <div className="w-12 h-12 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-sm font-medium text-slate-300 tracking-wide uppercase">Initializing AquaSense Core...</p>
+          <p className="text-sm font-medium text-slate-300">Loading...</p>
         </div>
       </div>
     );

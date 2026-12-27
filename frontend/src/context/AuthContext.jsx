@@ -21,7 +21,6 @@ export const AuthProvider = ({ children }) => {
         const response = await apiClient.get('/auth/me');
         if (response.data && response.data.success) {
           setCurrentUser(response.data.user);
-          localStorage.setItem('aquasense_user', JSON.stringify(response.data.user));
         }
       } catch (sessionError) {
         console.error('Session expired or invalid:', sessionError.message);
@@ -34,6 +33,16 @@ export const AuthProvider = ({ children }) => {
     checkExistingSession();
   }, []);
 
+  const startSession = ({ token, user }) => {
+    setAuthToken(token);
+    setCurrentUser(user);
+    localStorage.setItem('aquasense_token', token);
+    return user;
+  };
+
+  // Changing the password with an emailed code also signs the user in
+  const resetPassword = async (details) => startSession((await apiClient.post('/auth/reset-password', details)).data);
+
   const login = async (emailAddress, password) => {
     const response = await apiClient.post('/auth/login', {
       email: emailAddress,
@@ -41,12 +50,7 @@ export const AuthProvider = ({ children }) => {
     });
 
     if (response.data && response.data.success) {
-      const { token: receivedToken, user: receivedUserData } = response.data;
-      setAuthToken(receivedToken);
-      setCurrentUser(receivedUserData);
-      localStorage.setItem('aquasense_token', receivedToken);
-      localStorage.setItem('aquasense_user', JSON.stringify(receivedUserData));
-      return receivedUserData;
+      return startSession(response.data);
     }
 
     throw new Error(response.data?.error || 'Login attempt failed.');
@@ -60,12 +64,7 @@ export const AuthProvider = ({ children }) => {
     });
 
     if (response.data && response.data.success) {
-      const { token: receivedToken, user: receivedUserData } = response.data;
-      setAuthToken(receivedToken);
-      setCurrentUser(receivedUserData);
-      localStorage.setItem('aquasense_token', receivedToken);
-      localStorage.setItem('aquasense_user', JSON.stringify(receivedUserData));
-      return receivedUserData;
+      return startSession(response.data);
     }
 
     throw new Error(response.data?.error || 'Registration failed.');
@@ -75,17 +74,16 @@ export const AuthProvider = ({ children }) => {
     setAuthToken(null);
     setCurrentUser(null);
     localStorage.removeItem('aquasense_token');
-    localStorage.removeItem('aquasense_user');
   };
 
   return (
     <AuthenticationContext.Provider
       value={{
         user: currentUser,
-        token: authToken,
         loading: isInitializing,
         login: login,
         register: register,
+        resetPassword: resetPassword,
         logout: logout,
         isAuthenticated: Boolean(authToken)
       }}

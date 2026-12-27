@@ -11,6 +11,60 @@
   }
 }
 
+/* One look for the whole site. Every page uses these classes, so a change here changes all of them. */
+@layer components {
+  .page {
+    @apply space-y-6 max-w-7xl mx-auto;
+  }
+  .card {
+    @apply bg-white rounded-xl p-5 border border-slate-200 shadow-sm;
+  }
+  .card-title {
+    @apply text-base font-bold text-slate-900 tracking-tight;
+  }
+  /* A smaller box inside a card */
+  .inset {
+    @apply rounded-lg p-3 border border-slate-200;
+  }
+  .label {
+    @apply block mb-1 text-xs font-semibold text-slate-600;
+  }
+  .input {
+    @apply w-full h-10 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500;
+  }
+  .btn-primary,
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 rounded-lg border text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-sky-700 border-sky-700 text-white hover:bg-sky-800;
+  }
+  .btn-secondary {
+    @apply bg-white border-slate-300 text-slate-700 hover:bg-slate-50;
+  }
+  .link {
+    @apply inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline;
+  }
+  .data-table {
+    @apply w-full text-left text-sm text-slate-700;
+  }
+  .data-table thead {
+    @apply bg-slate-50 border-b border-slate-200;
+  }
+  .data-table th {
+    @apply px-2 sm:px-3 py-2 text-xs font-semibold text-slate-600 whitespace-nowrap;
+  }
+  .data-table td {
+    @apply px-2 sm:px-3 py-2.5 tabular-nums;
+  }
+  .data-table tbody {
+    @apply divide-y divide-slate-100;
+  }
+  .auth-card {
+    @apply w-full max-w-md bg-slate-950/80 border border-slate-800 rounded-xl p-8 shadow-2xl;
+  }
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -36,12 +90,32 @@
   .no-print {
     display: none !important;
   }
-  .print-only {
-    display: block !important;
-  }
   .print-card {
     border: 1px solid #e2e8f0 !important;
     box-shadow: none !important;
     page-break-inside: avoid;
+  }
+}
+
+/* The exported report replaces the whole app on paper and stays hidden on screen */
+.print-report {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  body.printing-report #root {
+    display: none;
+  }
+  .print-report {
+    display: block;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-report tr,
+  .print-report section > div {
+    break-inside: avoid;
   }
 }

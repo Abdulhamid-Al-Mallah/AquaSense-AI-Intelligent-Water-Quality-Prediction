@@ -50,9 +50,9 @@ export const Register = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-8 bg-slate-900 font-sans">
-      <div className="w-full max-w-md bg-slate-950/80 border border-slate-800 rounded-2xl p-8 shadow-2xl backdrop-blur-sm">
+      <div className="auth-card">
         <div className="flex items-center space-x-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-sky-500 flex items-center justify-center shadow-lg shadow-sky-500/30">
+          <div className="w-10 h-10 rounded-xl bg-sky-500 flex items-center justify-center">
             <Droplet className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -62,7 +62,7 @@ export const Register = () => {
         </div>
 
         {errorMessage && (
-          <div className="mb-4 p-3 bg-rose-950/40 border border-rose-800/60 rounded-xl flex items-center space-x-2 text-rose-300 text-xs">
+          <div className="mb-4 p-3 bg-rose-950/40 border border-rose-800/60 rounded-lg flex items-center space-x-2 text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -105,7 +105,7 @@ export const Register = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full mt-2 py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg text-sm transition-all flex items-center justify-center space-x-2 shadow-lg shadow-sky-600/20 disabled:opacity-50"
+            className="w-full btn-primary"
           >
             {isSubmitting ? (
               <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

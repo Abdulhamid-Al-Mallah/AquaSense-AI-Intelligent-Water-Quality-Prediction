@@ -27,11 +27,11 @@ apiClient.interceptors.response.use(
     const isUnauthorized = responseError.response && responseError.response.status === 401;
     if (isUnauthorized) {
       localStorage.removeItem('aquasense_token');
-      localStorage.removeItem('aquasense_user');
 
       const isAlreadyOnAuthPage =
         window.location.pathname.includes('/login') ||
-        window.location.pathname.includes('/register');
+        window.location.pathname.includes('/register') ||
+        window.location.pathname.includes('/forgot-password');
 
       if (!isAlreadyOnAuthPage) {
         window.location.href = '/login';

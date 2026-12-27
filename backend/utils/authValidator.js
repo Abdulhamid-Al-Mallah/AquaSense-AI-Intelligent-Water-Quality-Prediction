@@ -3,7 +3,7 @@
  * Non-string values are rejected so objects can never reach a MongoDB query.
  */
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-export const AUTH_LIMITS = {
+const AUTH_LIMITS = {
   NAME_MIN: 2,
   NAME_MAX: 50,
   EMAIL_MAX: 254,
@@ -18,6 +18,15 @@ function getEmailError(email) {
   if (email.length > AUTH_LIMITS.EMAIL_MAX || !EMAIL_PATTERN.test(email)) {
     return 'Please enter a valid email address.';
   }
+  return null;
+}
+
+function getPasswordError(password) {
+  if (!password.trim()) return 'Password is required.';
+  if (password.length < AUTH_LIMITS.PASSWORD_MIN) {
+    return `Password must be at least ${AUTH_LIMITS.PASSWORD_MIN} characters.`;
+  }
+  if (Buffer.byteLength(password, 'utf8') > AUTH_LIMITS.PASSWORD_MAX_BYTES) return 'Password is too long.';
   return null;
 }
 
@@ -48,16 +57,27 @@ export function validateRegistrationInput(input) {
     nameError = `Full name must be ${AUTH_LIMITS.NAME_MIN} to ${AUTH_LIMITS.NAME_MAX} characters.`;
   }
 
-  let passwordError = null;
-  if (!password.trim()) passwordError = 'Password is required.';
-  else if (password.length < AUTH_LIMITS.PASSWORD_MIN) {
-    passwordError = `Password must be at least ${AUTH_LIMITS.PASSWORD_MIN} characters.`;
-  } else if (Buffer.byteLength(password, 'utf8') > AUTH_LIMITS.PASSWORD_MAX_BYTES) {
-    passwordError = 'Password is too long.';
-  }
-
   return buildResult(
     { name, email, password },
-    { name: nameError, email: getEmailError(email), password: passwordError }
+    { name: nameError, email: getEmailError(email), password: getPasswordError(password) }
+  );
+}
+
+export function validateForgotPasswordInput(input) {
+  const email = toTrimmedText(input?.email).toLowerCase();
+  return buildResult({ email }, { email: getEmailError(email) });
+}
+
+export function validateResetPasswordInput(input) {
+  const email = toTrimmedText(input?.email).toLowerCase();
+  const code = toTrimmedText(input?.code);
+  const password = typeof input?.password === 'string' ? input.password : '';
+  return buildResult(
+    { email, code, password },
+    {
+      email: getEmailError(email),
+      code: /^\d{6}$/.test(code) ? null : 'Enter the 6-digit code.',
+      password: getPasswordError(password)
+    }
   );
 }

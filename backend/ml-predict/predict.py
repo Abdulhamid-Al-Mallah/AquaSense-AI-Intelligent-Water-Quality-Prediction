@@ -9,33 +9,16 @@ import numpy as np
 # The exact 8 physical and chemical parameters, in the order used for training
 REQUIRED_PARAMETERS = ['pH', 'Turbidity', 'Temperature', 'DO', 'BOD', 'Lead', 'Mercury', 'Arsenic']
 
-# Alternative spelling mappings to handle various key conventions
-ALTERNATIVE_KEY_NAMES = {
-    'Turbidity': ['Turbidity (NTU)', 'turbidity'],
-    'Temperature': ['Temperature (°C)', 'Temperature (Â°C)', 'temperature'],
-    'DO': ['DO (mg/L)', 'do', 'dissolvedOxygen'],
-    'BOD': ['BOD (mg/L)', 'bod', 'biochemicalOxygenDemand'],
-    'Lead': ['Lead (mg/L)', 'lead'],
-    'Mercury': ['Mercury (mg/L)', 'mercury'],
-    'Arsenic': ['Arsenic (mg/L)', 'arsenic'],
-    'pH': ['ph', 'PH']
-}
-
 # Class weights: Class 0 = 100% clean, Class 1 = 50% clean, Class 2 = 0% clean
 DRINKABILITY_WEIGHTS = np.array([1.0, 0.5, 0.0])
 
 
 def extract_features(sample):
     """Returns the 8 feature values of one sample in training order."""
-    feature_values = []
     for parameter_name in REQUIRED_PARAMETERS:
-        for key in [parameter_name] + ALTERNATIVE_KEY_NAMES[parameter_name]:
-            if sample.get(key) is not None:
-                feature_values.append(float(sample[key]))
-                break
-        else:
+        if sample.get(parameter_name) is None:
             raise ValueError(f"Required water parameter '{parameter_name}' was not provided.")
-    return feature_values
+    return [float(sample[parameter_name]) for parameter_name in REQUIRED_PARAMETERS]
 
 
 def load_artifact(file_name):
@@ -71,25 +54,17 @@ def predict_samples(samples):
             "drinkabilityScore": round(float(drinkability_scores[i]), 2),
             "predictedClass": int(predicted_classes[i]),
             "isAnomaly": bool(anomaly_flags[i]),
-            "anomalyScore": round(float(anomaly_scores[i]), 4),
-            "classProbabilities": {
-                "class0_clean": round(float(class_probabilities[i][0]), 4),
-                "class1_moderate": round(float(class_probabilities[i][1]), 4),
-                "class2_polluted": round(float(class_probabilities[i][2]), 4)
-            }
+            "anomalyScore": round(float(anomaly_scores[i]), 4)
         }
         for i in range(len(samples))
     ]
 
 
 def run_prediction():
-    """Reads one sample (object) or many (array) from the argument or stdin and prints JSON."""
+    """Reads an array of samples from stdin and prints the predictions as JSON."""
     try:
-        input_data = json.loads(sys.argv[1] if len(sys.argv) > 1 else sys.stdin.buffer.read())
-        if isinstance(input_data, list):
-            print(json.dumps({"success": True, "predictions": predict_samples(input_data)}))
-        else:
-            print(json.dumps({"success": True, **predict_samples([input_data])[0]}))
+        samples = json.loads(sys.stdin.buffer.read())
+        print(json.dumps({"success": True, "predictions": predict_samples(samples)}))
     except Exception as general_error:
         print(json.dumps({"success": False, "error": str(general_error)}))
         sys.exit(1)
