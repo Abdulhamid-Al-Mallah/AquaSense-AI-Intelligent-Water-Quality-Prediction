@@ -24,3 +24,7 @@ Desktop.ini
 *.tmp
 *.bak
 ~$*
+
+# Full report with student numbers: only for the university, not for this public repository
+requirements/*_Report_Final.*
+requirements/*_Report_mid.*
