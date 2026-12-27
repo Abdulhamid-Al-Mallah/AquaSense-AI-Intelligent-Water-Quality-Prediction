@@ -5,12 +5,15 @@ import {
   simulateWaterQuality,
   simulateBatchWaterQuality,
   getHistory,
+  getRecord,
+  getStationNames,
   deleteRecord
 } from '../controllers/predictionController.js';
 import {
-  getSummary,
-  getTrends,
-  getLocations
+  getDashboard,
+  createWrittenSummary,
+  getStation,
+  getSummary
 } from '../controllers/analyticsController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
@@ -24,11 +27,14 @@ router.post('/predict/batch/simulate', protect, simulateBatchWaterQuality);
 
 // History Routes (Protected)
 router.get('/history', protect, getHistory);
+router.get('/history/:id', protect, getRecord);
+router.get('/stations', protect, getStationNames);
 router.delete('/history/:id', protect, deleteRecord);
 
 // Analytics & Aggregation Routes (Protected)
+router.get('/analytics/dashboard', protect, getDashboard);
+router.get('/analytics/station', protect, getStation);
+router.post('/analytics/written-summary', protect, createWrittenSummary);
 router.get('/analytics/summary', protect, getSummary);
-router.get('/analytics/trends', protect, getTrends);
-router.get('/analytics/locations', protect, getLocations);
 
 export default router;

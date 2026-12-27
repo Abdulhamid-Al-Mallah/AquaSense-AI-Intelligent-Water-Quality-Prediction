@@ -17,7 +17,7 @@ class TestAquaSenseMLPipeline(unittest.TestCase):
     def setUpClass(cls):
         cls.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         cls.data_path = os.path.join(cls.base_dir, "data", "Water_Quality_Dataset.csv")
-        cls.models_dir = os.path.join(cls.base_dir, "models")
+        cls.models_dir = os.path.join(os.path.dirname(cls.base_dir), "backend", "ml-predict")
         cls.feature_cols = [
             'pH',
             'Turbidity (NTU)',

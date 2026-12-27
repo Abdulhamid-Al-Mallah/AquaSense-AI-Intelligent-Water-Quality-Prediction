@@ -2,13 +2,18 @@ import childProcess from 'child_process';
 import path from 'path';
 import fileSystem from 'fs';
 import { fileURLToPath } from 'url';
+import mongoose from 'mongoose';
 import asyncHandler from 'express-async-handler';
 import WaterRecord from '../models/WaterRecord.js';
 import { analyzeParameters } from '../utils/waterAdvisor.js';
+import { estimateDoses } from '../utils/treatmentDose.js';
 
 // Setup current directory path for ES Modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Dates without a time zone can look up to a day ahead
+const CLOCK_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 
 // The 8 model inputs, with the alternative column names accepted from datasets
 const WATER_PARAMETERS = [
@@ -36,6 +41,33 @@ function parseMeasurement(label, rawValue) {
 }
 
 /**
+ * Reads an optional value that is only used for the treatment amounts, not by the model.
+ */
+function parseOptionalValue(label, rawValue) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') return null;
+  const value = parseMeasurement(label, rawValue);
+  if (value < 0) throw new Error(`${label} cannot be a negative value.`);
+  return value;
+}
+
+/**
+ * Reads the sample date, or the current time when it is empty. JavaScript reads 05.12.2026 as
+ * 12 May, so dotted dates are read as day.month.year and 05/12/2026, which has two meanings, is refused.
+ */
+function readTimestamp(rawValue) {
+  if (!rawValue) return new Date();
+  if (typeof rawValue !== 'string') return new Date(rawValue);
+  const text = rawValue.trim();
+  const dotted = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+  if (dotted) {
+    const [day, month, year, hour = 0, minute = 0] = dotted.slice(1).map((part) => (part === undefined ? undefined : Number(part)));
+    const date = new Date(year, month - 1, day, hour, minute);
+    return date.getMonth() === month - 1 && date.getDate() === day ? date : new Date(NaN);
+  }
+  return /^\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(text) ? new Date(NaN) : new Date(text);
+}
+
+/**
  * Validates and standardizes water quality lab parameters entered by users.
  * Ensures all numbers are non-negative and within realistic physical ranges.
  * 
@@ -56,20 +88,28 @@ export function validateAndCleanWaterParameters(inputData) {
   if (cleaned.ph < 0 || cleaned.ph > 14) {
     throw new Error(`pH value (${cleaned.ph}) must be between 0.0 and 14.0.`);
   }
+  if (cleaned.temperature < 0 || cleaned.temperature > 100) {
+    throw new Error(`Temperature (${cleaned.temperature} °C) must be between 0 and 100.`);
+  }
   for (const { key, label } of WATER_PARAMETERS) {
     if (key !== 'temperature' && cleaned[key] < 0) {
       throw new Error(`${label} cannot be a negative value.`);
     }
   }
 
-  const timestamp = inputData.timestamp ? new Date(inputData.timestamp) : new Date();
+  const timestamp = readTimestamp(inputData.timestamp);
   if (isNaN(timestamp.getTime())) {
-    throw new Error('The sample timestamp is not a valid date.');
+    throw new Error('The sample date is not valid. Write it as 2026-12-25 09:00.');
+  }
+  // A future date would stay the "latest sample" and hide every real sample after it
+  if (timestamp.getTime() > Date.now() + CLOCK_TOLERANCE_MS) {
+    throw new Error('The sample date is in the future.');
   }
 
   return {
     ...cleaned,
-    location: inputData.location ? String(inputData.location).trim() : 'Main Lab',
+    alkalinity: parseOptionalValue('Alkalinity', inputData.alkalinity),
+    location: String(inputData.location ?? '').trim() || 'Main Lab',
     timestamp
   };
 }
@@ -77,7 +117,7 @@ export function validateAndCleanWaterParameters(inputData) {
 /**
  * Locates the Python executable with machine learning packages installed.
  */
-export function getPythonExecutablePath() {
+function getPythonExecutablePath() {
   if (process.env.PYTHON_PATH && fileSystem.existsSync(process.env.PYTHON_PATH)) {
     return process.env.PYTHON_PATH;
   }
@@ -194,7 +234,8 @@ function buildWaterRecord(cleanParams, prediction, submittedBy) {
     isAnomaly: Boolean(prediction.isAnomaly),
     anomalyScore: Number(prediction.anomalyScore || 0),
     warnings: advisory.warnings,
-    recommendations: advisory.recommendations
+    recommendations: advisory.recommendations,
+    doses: estimateDoses(cleanParams)
   };
 }
 
@@ -281,7 +322,9 @@ export const getHistory = asyncHandler(async (request, response) => {
   const filterCriteria = {};
 
   if (location) {
-    filterCriteria.location = { $regex: location, $options: 'i' };
+    // Station names are matched as plain text, so characters like ( or + are not regex syntax
+    const escapedLocation = String(location).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filterCriteria.location = { $regex: escapedLocation, $options: 'i' };
   }
 
   if (riskStatus) {
@@ -294,13 +337,13 @@ export const getHistory = asyncHandler(async (request, response) => {
     if (endDate) filterCriteria.timestamp.$lte = new Date(endDate);
   }
 
-  const pageNumber = Number(page);
-  const pageSize = Number(limit);
+  const pageNumber = Math.max(1, Math.trunc(Number(page)) || 1);
+  const pageSize = Math.max(1, Math.trunc(Number(limit)) || 100);
   const skipCount = (pageNumber - 1) * pageSize;
 
   const totalCount = await WaterRecord.countDocuments(filterCriteria);
   const records = await WaterRecord.find(filterCriteria)
-    .sort({ timestamp: -1 })
+    .sort({ timestamp: -1, _id: -1 }) // _id keeps pages stable when timestamps are equal
     .skip(skipCount)
     .limit(pageSize)
     .populate('submittedBy', 'name email role');
@@ -313,6 +356,29 @@ export const getHistory = asyncHandler(async (request, response) => {
     count: records.length,
     data: records
   });
+});
+
+/**
+ * Get the full saved result of one sample.
+ * Route: GET /api/history/:id
+ */
+export const getRecord = asyncHandler(async (request, response) => {
+  const { id } = request.params;
+  const record = mongoose.isValidObjectId(id) && (await WaterRecord.findById(id).populate('submittedBy', 'name'));
+  if (!record) {
+    response.status(404);
+    throw new Error('This sample was not found. It may have been deleted.');
+  }
+  response.status(200).json({ success: true, data: record });
+});
+
+/**
+ * List the station names, so a new sample can use the same spelling as the earlier ones.
+ * Route: GET /api/stations
+ */
+export const getStationNames = asyncHandler(async (request, response) => {
+  const names = await WaterRecord.distinct('location');
+  response.status(200).json({ success: true, data: names.sort((a, b) => a.localeCompare(b)) });
 });
 
 /**
@@ -380,13 +446,32 @@ function formatBatchResponse(records, rejected) {
 }
 
 /**
+ * Leaves out samples that are already saved with the same station, time and values,
+ * so uploading a file twice does not count its samples twice.
+ */
+export function withoutSavedCopies(records, earlierRecords) {
+  const identify = (record) =>
+    JSON.stringify([record.location, record.timestamp.getTime(), ...WATER_PARAMETERS.map(({ key }) => record[key])]);
+  const saved = new Set(earlierRecords.map(identify));
+  return records.filter((record) => !saved.has(identify(record)));
+}
+
+/**
  * Batch import: predicts every sample and saves the results.
  * Route: POST /api/predict/batch
  */
 export const batchPredictWaterQuality = asyncHandler(async (request, response) => {
   const { records, rejected } = await analyzeBatchRequest(request, response);
-  const savedRecords = await WaterRecord.insertMany(records);
-  response.status(201).json(formatBatchResponse(savedRecords, rejected));
+  const earlierRecords = await WaterRecord.find({
+    location: { $in: [...new Set(records.map(({ location }) => location))] },
+    timestamp: { $in: records.map(({ timestamp }) => timestamp) }
+  }).lean();
+  const newRecords = withoutSavedCopies(records, earlierRecords);
+  const savedRecords = await WaterRecord.insertMany(newRecords);
+  response.status(201).json({
+    ...formatBatchResponse(savedRecords, rejected),
+    alreadySaved: records.length - newRecords.length
+  });
 });
 
 /**

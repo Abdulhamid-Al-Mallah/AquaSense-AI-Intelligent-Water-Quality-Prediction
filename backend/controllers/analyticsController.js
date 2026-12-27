@@ -1,5 +1,111 @@
 import WaterRecord from '../models/WaterRecord.js';
 import asyncHandler from 'express-async-handler';
+import { buildDashboard, buildStationReport } from '../utils/dashboardStats.js';
+import { listProblems } from '../utils/stationProblems.js';
+
+const DASHBOARD_FIELDS =
+  'location timestamp ph turbidity do bod lead mercury arsenic drinkabilityScore riskStatus isAnomaly';
+
+const MEASURED_FIELDS = ['ph', 'turbidity', 'do', 'bod', 'lead', 'mercury', 'arsenic', 'drinkabilityScore'];
+
+const MAX_STATION_SAMPLES = 100; // More points than this cannot be read in the small charts
+
+function parseDate(value) {
+  if (!value) return null;
+  const date = new Date(String(value));
+  return isNaN(date.getTime()) ? undefined : date;
+}
+
+function isValidTimeZone(timeZone) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns every dashboard figure for a period and station, plus the headline figures of
+ * the equally long period just before it.
+ * Route: GET /api/analytics/dashboard?startDate=&endDate=&location=&timeZone=
+ */
+export const getDashboard = asyncHandler(async (request, response) => {
+  const startDate = parseDate(request.query.startDate);
+  const endDate = parseDate(request.query.endDate);
+  const timeZone = String(request.query.timeZone || 'UTC');
+  if (startDate === undefined || endDate === undefined || !isValidTimeZone(timeZone)) {
+    response.status(400);
+    throw new Error('The dashboard dates or time zone are not valid.');
+  }
+  if (startDate && endDate && startDate > endDate) {
+    response.status(400);
+    throw new Error('The start date must be before the end date.');
+  }
+
+  const stationFilter = request.query.location ? { location: String(request.query.location) } : {};
+  const findRecords = (timestamp) =>
+    WaterRecord.find({ ...stationFilter, ...(Object.keys(timestamp).length > 0 && { timestamp }) })
+      .select(DASHBOARD_FIELDS)
+      .lean();
+
+  const currentPeriod = { ...(startDate && { $gte: startDate }), ...(endDate && { $lte: endDate }) };
+  const hasPreviousPeriod = startDate && endDate;
+  const [records, previousRecords, lastSamples] = await Promise.all([
+    findRecords(currentPeriod),
+    hasPreviousPeriod
+      ? findRecords({ $gte: new Date(startDate.getTime() - (endDate - startDate)), $lt: startDate })
+      : [],
+    // Every station ever sampled, so stations missing from the period are noticed
+    WaterRecord.aggregate([
+      { $group: { _id: '$location', lastSample: { $max: '$timestamp' } } },
+      { $project: { _id: 0, location: '$_id', lastSample: 1 } },
+      { $sort: { location: 1 } }
+    ])
+  ]);
+
+  response.status(200).json({
+    success: true,
+    data: { ...buildDashboard(records, previousRecords, timeZone), lastSamples }
+  });
+});
+
+/**
+ * Writes the summary for the exact samples of a report, which may not be saved yet.
+ * Route: POST /api/analytics/written-summary { records, timeZone }
+ */
+export const createWrittenSummary = asyncHandler(async (request, response) => {
+  const timeZone = String(request.body?.timeZone || 'UTC');
+  const records = Array.isArray(request.body?.records)
+    ? request.body.records.map((record) => ({ ...record, timestamp: new Date(record?.timestamp) }))
+    : [];
+  const isValidRecord = (record) =>
+    !isNaN(record.timestamp.getTime()) &&
+    typeof record.location === 'string' &&
+    MEASURED_FIELDS.every((field) => Number.isFinite(record[field]));
+  if (records.length === 0 || !records.every(isValidRecord) || !isValidTimeZone(timeZone)) {
+    response.status(400);
+    throw new Error('The samples or time zone are not valid.');
+  }
+  response.status(200).json({ success: true, data: buildDashboard(records, [], timeZone).writtenSummary });
+});
+
+/**
+ * Returns the history figures, latest measurements and problems of one station.
+ * Route: GET /api/analytics/station?name=
+ */
+export const getStation = asyncHandler(async (request, response) => {
+  const location = String(request.query.name || '');
+  const records = await WaterRecord.find({ location })
+    .sort({ timestamp: 1, _id: 1 })
+    .select(`${DASHBOARD_FIELDS} temperature alkalinity`)
+    .lean();
+  if (records.length === 0) {
+    response.status(404);
+    throw new Error(`No samples are saved for the station "${location}".`);
+  }
+  response.status(200).json({ success: true, data: { ...buildStationReport(records, MAX_STATION_SAMPLES), ...listProblems(records) } });
+});
 
 /**
  * Returns overall statistical summary (KPIs) of all water quality samples tested.
@@ -70,114 +176,5 @@ export const getSummary = asyncHandler(async (request, response) => {
       safeCount: calculatedStats.safeCount,
       latestRecord: latestTestRecord
     }
-  });
-});
-
-/**
- * Returns daily trend averages over time (tailored for time-series charts).
- * Route: GET /api/analytics/trends
- */
-export const getTrends = asyncHandler(async (request, response) => {
-  const numberOfDays = Number(request.query.days) || 30;
-  const pastDateCutoff = new Date();
-  pastDateCutoff.setDate(pastDateCutoff.getDate() - numberOfDays);
-
-  const dailyTrends = await WaterRecord.aggregate([
-    {
-      $match: {
-        timestamp: { $gte: pastDateCutoff }
-      }
-    },
-    {
-      $group: {
-        _id: {
-          $dateToString: { format: '%Y-%m-%d', date: '$timestamp' }
-        },
-        averageDrinkability: { $avg: '$drinkabilityScore' },
-        averagePh: { $avg: '$ph' },
-        averageTurbidity: { $avg: '$turbidity' },
-        averageDissolvedOxygen: { $avg: '$do' },
-        averageBiochemicalDemand: { $avg: '$bod' },
-        averageLead: { $avg: '$lead' },
-        averageMercury: { $avg: '$mercury' },
-        averageArsenic: { $avg: '$arsenic' },
-        samplesCount: { $sum: 1 }
-      }
-    },
-    {
-      $sort: { _id: 1 } // Sort chronologically from oldest to newest
-    },
-    {
-      $project: {
-        _id: 0,
-        date: '$_id',
-        avgDrinkability: { $round: ['$averageDrinkability', 2] },
-        avgPh: { $round: ['$averagePh', 2] },
-        avgTurbidity: { $round: ['$averageTurbidity', 2] },
-        avgDO: { $round: ['$averageDissolvedOxygen', 2] },
-        avgBOD: { $round: ['$averageBiochemicalDemand', 2] },
-        avgLead: { $round: ['$averageLead', 4] },
-        avgMercury: { $round: ['$averageMercury', 4] },
-        avgArsenic: { $round: ['$averageArsenic', 4] },
-        count: '$samplesCount'
-      }
-    }
-  ]);
-
-  response.status(200).json({
-    success: true,
-    count: dailyTrends.length,
-    data: dailyTrends
-  });
-});
-
-/**
- * Returns breakdown statistics grouped by monitoring station/location (for bar charts).
- * Route: GET /api/analytics/locations
- */
-export const getLocations = asyncHandler(async (request, response) => {
-  const locationSummaries = await WaterRecord.aggregate([
-    {
-      $group: {
-        _id: '$location',
-        averageDrinkability: { $avg: '$drinkabilityScore' },
-        totalTests: { $sum: 1 },
-        criticalCount: {
-          $sum: {
-            $cond: [{ $eq: ['$riskStatus', 'Critical'] }, 1, 0]
-          }
-        },
-        moderateCount: {
-          $sum: {
-            $cond: [{ $eq: ['$riskStatus', 'Moderate'] }, 1, 0]
-          }
-        },
-        safeCount: {
-          $sum: {
-            $cond: [{ $eq: ['$riskStatus', 'Safe'] }, 1, 0]
-          }
-        }
-      }
-    },
-    {
-      $sort: { totalTests: -1 } // Highest volume stations first
-    },
-    {
-      $project: {
-        _id: 0,
-        location: '$_id',
-        avgDrinkability: { $round: ['$averageDrinkability', 2] },
-        totalTests: 1,
-        criticalCount: 1,
-        moderateCount: 1,
-        safeCount: 1
-      }
-    }
-  ]);
-
-  response.status(200).json({
-    success: true,
-    count: locationSummaries.length,
-    data: locationSummaries
   });
 });

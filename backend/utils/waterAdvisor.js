@@ -31,10 +31,10 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
 
   if (isAnomaly) {
     detectedWarnings.push(
-      'Multivariate Anomaly Detected: The multi-parameter combination deviates significantly from standard hydrological baseline patterns (Isolation Forest outlier flag).'
+      'Unusual Combination of Values: Together, these values differ from the data the model learned from. This alone does not mean that a limit is exceeded.'
     );
     actionRecommendations.push(
-      'Conduct immediate secondary laboratory resampling and inspect sensor calibration to eliminate multi-parameter distortion.'
+      'Check that the values were entered correctly, then take a second sample to confirm the result.'
     );
   }
 
@@ -171,6 +171,16 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // An outlier is a review signal; it should not be presented as a confirmed safe result.
   if (isAnomaly && calculatedRiskStatus === 'Safe') {
     calculatedRiskStatus = 'Moderate';
+  }
+
+  // Only the model score is low: there is nothing to treat yet, so the result must be confirmed first
+  const isOnlyLowScore =
+    calculatedRiskStatus !== 'Safe' && !isAnomaly && !hasDangerousHeavyMetals && !exceedsOtherLimits;
+  if (isOnlyLowScore) {
+    if (!(temperatureValue > 30)) actionRecommendations.length = 0; // Replaces the routine advice
+    actionRecommendations.unshift(
+      'No limit is exceeded, but the model score is low. Take a second sample to confirm the result before any treatment.'
+    );
   }
 
   return {

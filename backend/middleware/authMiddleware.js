@@ -32,6 +32,12 @@ export const protect = asyncHandler(async (request, response, next) => {
       throw new Error('The user linked to this token no longer exists.');
     }
 
+    // Token times are whole seconds, so compare in seconds
+    const passwordChangedAt = Math.floor((authenticatedUser.passwordChangedAt?.getTime() || 0) / 1000);
+    if (decodedTokenData.iat < passwordChangedAt) {
+      throw new Error('The password was changed after this token was issued.');
+    }
+
     request.user = authenticatedUser;
     next();
   } catch (tokenVerificationError) {

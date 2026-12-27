@@ -11,6 +11,21 @@ function getEmailError(value) {
   return null;
 }
 
+function getPasswordError(password) {
+  if (!password.trim()) return 'Password is required.';
+  if (password.length < 6) return 'Password must be at least 6 characters.';
+  if (new TextEncoder().encode(password).length > 72) return 'Password is too long.';
+  return null;
+}
+
+export const validateForgotPassword = ({ email }) => keepErrors({ email: getEmailError(email) });
+
+export const validateResetPassword = ({ code, password }) =>
+  keepErrors({
+    code: /^\d{6}$/.test(code.trim()) ? null : 'Enter the 6-digit code.',
+    password: getPasswordError(password)
+  });
+
 export function validateLogin({ email, password }) {
   return keepErrors({
     email: getEmailError(email),
@@ -25,10 +40,5 @@ export function validateRegistration({ name, email, password }) {
   if (!trimmedName) nameError = 'Full name is required.';
   else if (trimmedName.length < 2 || trimmedName.length > 50) nameError = 'Full name must be 2 to 50 characters.';
 
-  let passwordError = null;
-  if (!password.trim()) passwordError = 'Password is required.';
-  else if (password.length < 6) passwordError = 'Password must be at least 6 characters.';
-  else if (new TextEncoder().encode(password).length > 72) passwordError = 'Password is too long.';
-
-  return keepErrors({ name: nameError, email: getEmailError(email), password: passwordError });
+  return keepErrors({ name: nameError, email: getEmailError(email), password: getPasswordError(password) });
 }

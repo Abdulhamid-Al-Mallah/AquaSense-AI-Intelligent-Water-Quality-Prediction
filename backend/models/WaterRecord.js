@@ -44,6 +44,9 @@ const waterRecordSchema = new mongoose.Schema(
       min: [0, 'Arsenic concentration cannot be negative']
     },
 
+    // Optional values used only for the treatment amounts
+    alkalinity: { type: Number, min: [0, 'Alkalinity cannot be negative'], default: null }, // mg/L as CaCO3
+
     // Administrative & Geographical Metadata
     location: {
       type: String,
@@ -95,6 +98,21 @@ const waterRecordSchema = new mongoose.Schema(
     },
     recommendations: {
       type: [String],
+      default: []
+    },
+    doses: {
+      type: [
+        {
+          _id: false,
+          problem: String,
+          material: String,
+          kind: { type: String, enum: ['dose', 'removal', 'unavailable'] },
+          minMgPerLiter: Number,
+          maxMgPerLiter: Number,
+          removalPercent: Number,
+          note: String
+        }
+      ],
       default: []
     }
   },

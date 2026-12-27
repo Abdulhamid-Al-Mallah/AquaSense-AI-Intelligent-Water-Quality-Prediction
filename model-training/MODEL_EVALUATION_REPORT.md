@@ -45,8 +45,8 @@ From the repository root, install the pinned Python dependencies and run:
 
 ```powershell
 python -m pip install -r model-training/requirements.txt
-python model-training/step4_model_comparison.py
+python model-training/train_and_compare_models.py
 python -m unittest model-training/tests/test_ml_pipeline.py
 ```
 
-The comparison script writes `model-training/models/evaluation_metrics.json`, exports the selected model/scaler/anomaly detector, and regenerates Figures 3.3 and 4.1–4.3. The IsolationForest is fitted only on the training fold. Latency and peak-memory claims are omitted because there is no controlled service benchmark.
+The comparison script writes `model-training/models/evaluation_metrics.json`, exports the selected model/scaler/anomaly detector to `backend/ml-predict/`, and regenerates Figures 3.3 and 4.1–4.3. The IsolationForest is fitted only on the training fold. Latency and peak-memory claims are omitted because there is no controlled service benchmark.

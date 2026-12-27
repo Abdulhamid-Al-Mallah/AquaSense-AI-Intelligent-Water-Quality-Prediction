@@ -30,6 +30,11 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       default: 'analyst'
+    },
+    passwordChangedAt: Date,
+    passwordReset: {
+      type: new mongoose.Schema({ codeHash: String, expiresAt: Date, attempts: Number }, { _id: false }),
+      select: false
     }
   },
   {
