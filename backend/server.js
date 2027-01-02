@@ -8,6 +8,7 @@ import connectDB from './config/db.js';
 import errorHandler from './middleware/errorMiddleware.js';
 import authRoutes from './routes/authRoutes.js';
 import apiRoutes from './routes/apiRoutes.js';
+import { startPythonPredictor } from './utils/pythonPredictor.js';
 
 // Setup current directory path for ES Modules
 const __filename = fileURLToPath(import.meta.url);
@@ -25,6 +26,9 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 // Connect to MongoDB Database
 connectDB();
+
+// Load the models now, so the first analysis does not wait for Python to start
+startPythonPredictor();
 
 // Configure CORS policy (Restricted to authorized client origins)
 const allowedOrigins = [

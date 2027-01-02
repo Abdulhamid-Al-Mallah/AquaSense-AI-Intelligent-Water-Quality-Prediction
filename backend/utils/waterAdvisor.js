@@ -1,12 +1,16 @@
 /**
  * AquaSense AI - Water Quality Advisory Engine
  * 
- * Compares laboratory parameters against World Health Organization (WHO)
- * and Environmental Protection Agency (EPA) drinking water guidelines.
+ * Compares laboratory parameters against WHO guideline values, WHO/EPA
+ * operational ranges and common surface water indicators.
  * Returns human-readable warnings and specific water treatment recommendations.
  */
 
-// Official WHO & EPA Maximum Acceptable Thresholds for Safe Drinking Water
+// Limits used by the app. They do not all have the same legal or health meaning:
+// - pH: EPA secondary (non-enforceable) range, also the WHO operational range
+// - Turbidity: WHO upper value for small supplies; below 1 NTU is preferred
+// - Dissolved oxygen and BOD: surface water pollution indicators, not drinking water limits
+// - Lead, mercury, arsenic: WHO guideline values. The EPA limit for mercury is stricter (0.002 mg/L)
 export const WATER_SAFETY_LIMITS = {
   MINIMUM_SAFE_PH: 6.5,
   MAXIMUM_SAFE_PH: 8.5,
@@ -50,14 +54,14 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 1. pH Level Evaluation
   if (phValue < WATER_SAFETY_LIMITS.MINIMUM_SAFE_PH) {
     detectedWarnings.push(
-      `Acidic Water Alert (pH ${phValue.toFixed(2)}): Below the WHO minimum safe threshold of ${WATER_SAFETY_LIMITS.MINIMUM_SAFE_PH}.`
+      `Acidic Water Alert (pH ${phValue.toFixed(2)}): Below the recommended minimum of ${WATER_SAFETY_LIMITS.MINIMUM_SAFE_PH}.`
     );
     actionRecommendations.push(
       'Perform pH neutralization using a calcite/corosex filter or sodium carbonate (soda ash) injection to stop pipe corrosion and metal leaching.'
     );
   } else if (phValue > WATER_SAFETY_LIMITS.MAXIMUM_SAFE_PH) {
     detectedWarnings.push(
-      `Alkaline Water Alert (pH ${phValue.toFixed(2)}): Exceeds the WHO maximum safe threshold of ${WATER_SAFETY_LIMITS.MAXIMUM_SAFE_PH}.`
+      `Alkaline Water Alert (pH ${phValue.toFixed(2)}): Exceeds the recommended maximum of ${WATER_SAFETY_LIMITS.MAXIMUM_SAFE_PH}.`
     );
     actionRecommendations.push(
       'Inject food-grade neutralizing acid (such as dilute citric or hydrochloric acid) to bring the water to a neutral 7.0–7.5 range.'
@@ -67,7 +71,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 2. Turbidity (Clarity) Evaluation
   if (turbidityValue > WATER_SAFETY_LIMITS.MAXIMUM_TURBIDITY_NTU) {
     detectedWarnings.push(
-      `High Cloudiness / Turbidity (${turbidityValue.toFixed(2)} NTU): Exceeds drinking standard of ${WATER_SAFETY_LIMITS.MAXIMUM_TURBIDITY_NTU} NTU.`
+      `High Cloudiness / Turbidity (${turbidityValue.toFixed(2)} NTU): Exceeds the WHO upper value of ${WATER_SAFETY_LIMITS.MAXIMUM_TURBIDITY_NTU} NTU for small supplies.`
     );
     actionRecommendations.push(
       'Apply chemical coagulation (alum or polyaluminum chloride) followed by rapid sand or multimedia filtration to clarify suspended particles.'
@@ -77,7 +81,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 3. Dissolved Oxygen (DO) Evaluation
   if (dissolvedOxygenValue < WATER_SAFETY_LIMITS.MINIMUM_DISSOLVED_OXYGEN_MG_L) {
     detectedWarnings.push(
-      `Low Dissolved Oxygen (${dissolvedOxygenValue.toFixed(2)} mg/L): Below the healthy limit of ${WATER_SAFETY_LIMITS.MINIMUM_DISSOLVED_OXYGEN_MG_L} mg/L, indicating stagnation or organic breakdown.`
+      `Low Dissolved Oxygen (${dissolvedOxygenValue.toFixed(2)} mg/L): Below the surface water indicator of ${WATER_SAFETY_LIMITS.MINIMUM_DISSOLVED_OXYGEN_MG_L} mg/L, indicating stagnation or organic breakdown.`
     );
     actionRecommendations.push(
       'Implement cascade or diffused bubble aeration to raise dissolved oxygen levels and eliminate sulfurous odors.'
@@ -87,7 +91,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 4. Biochemical Oxygen Demand (BOD) Evaluation
   if (biologicalOxygenDemand > WATER_SAFETY_LIMITS.MAXIMUM_BIOCHEMICAL_DEMAND_MG_L) {
     detectedWarnings.push(
-      `High Organic Load (BOD ${biologicalOxygenDemand.toFixed(2)} mg/L): Exceeds safety guideline of ${WATER_SAFETY_LIMITS.MAXIMUM_BIOCHEMICAL_DEMAND_MG_L} mg/L, indicating organic runoff or wastewater.`
+      `High Organic Load (BOD ${biologicalOxygenDemand.toFixed(2)} mg/L): Exceeds the surface water indicator of ${WATER_SAFETY_LIMITS.MAXIMUM_BIOCHEMICAL_DEMAND_MG_L} mg/L, indicating organic runoff or wastewater.`
     );
     actionRecommendations.push(
       'Deploy biological filtration or advanced oxidation processes (UV light with hydrogen peroxide/ozone) to degrade organic pollutants.'
@@ -97,7 +101,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 5. Heavy Metal: Lead Evaluation
   if (leadConcentration > WATER_SAFETY_LIMITS.MAXIMUM_LEAD_MG_L) {
     detectedWarnings.push(
-      `Hazardous Lead Toxicity (${leadConcentration.toFixed(4)} mg/L): Exceeds the strict WHO maximum limit of ${WATER_SAFETY_LIMITS.MAXIMUM_LEAD_MG_L} mg/L.`
+      `Hazardous Lead Toxicity (${leadConcentration.toFixed(4)} mg/L): Exceeds the WHO guideline value of ${WATER_SAFETY_LIMITS.MAXIMUM_LEAD_MG_L} mg/L.`
     );
     actionRecommendations.push(
       'Immediately pass water through high-rejection Reverse Osmosis (RO) membranes or lead-selective ion-exchange resin filters.'
@@ -107,7 +111,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 6. Heavy Metal: Mercury Evaluation
   if (mercuryConcentration > WATER_SAFETY_LIMITS.MAXIMUM_MERCURY_MG_L) {
     detectedWarnings.push(
-      `Critical Mercury Toxicity (${mercuryConcentration.toFixed(4)} mg/L): Exceeds the safe drinking threshold of ${WATER_SAFETY_LIMITS.MAXIMUM_MERCURY_MG_L} mg/L.`
+      `Critical Mercury Toxicity (${mercuryConcentration.toFixed(4)} mg/L): Exceeds the WHO guideline value of ${WATER_SAFETY_LIMITS.MAXIMUM_MERCURY_MG_L} mg/L.`
     );
     actionRecommendations.push(
       'Deploy granular activated carbon (GAC) filtration coupled with reverse osmosis to eliminate dissolved toxic mercury compounds.'
@@ -117,7 +121,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
   // 7. Heavy Metal: Arsenic Evaluation
   if (arsenicConcentration > WATER_SAFETY_LIMITS.MAXIMUM_ARSENIC_MG_L) {
     detectedWarnings.push(
-      `Dangerous Arsenic Contamination (${arsenicConcentration.toFixed(4)} mg/L): Exceeds the maximum permissible limit of ${WATER_SAFETY_LIMITS.MAXIMUM_ARSENIC_MG_L} mg/L.`
+      `Dangerous Arsenic Contamination (${arsenicConcentration.toFixed(4)} mg/L): Exceeds the WHO guideline value of ${WATER_SAFETY_LIMITS.MAXIMUM_ARSENIC_MG_L} mg/L.`
     );
     actionRecommendations.push(
       'Use activated alumina adsorption media or ferric chloride co-precipitation to extract arsenic ions from the supply.'
@@ -136,7 +140,7 @@ export function analyzeParameters(parameters, drinkabilityScore = null, isAnomal
 
   // If water is completely clean and complies with all thresholds
   if (detectedWarnings.length === 0) {
-    detectedWarnings.push('All chemical and physical parameters comply with WHO safe drinking standards.');
+    detectedWarnings.push('All chemical and physical parameters are within the limits used by AquaSense AI.');
     actionRecommendations.push('Maintain regular monitoring and standard routine UV or chlorination disinfection.');
   }
 

@@ -6,7 +6,7 @@ import { DoseList } from './DoseList';
 export const TreatmentAdvice = ({ record }) => {
   const { warnings = [], recommendations = [], doses } = record;
   // The advisor returns one "all parameters comply" message when nothing is wrong
-  const hasAlerts = !warnings[0]?.startsWith('All chemical and physical parameters comply');
+  const hasAlerts = !warnings[0]?.startsWith('All chemical and physical parameters');
   const AlertIcon = hasAlerts ? AlertTriangle : CheckCircle2;
   return (
     <section className="card space-y-5">
