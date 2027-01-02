@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Droplet, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Droplet, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AuthField } from '../components/AuthField';
 import { validateLogin } from '../utils/authValidation';
@@ -62,10 +62,6 @@ export const Login = () => {
           </div>
 
           <div className="mt-20 max-w-lg">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-400/20 text-sky-400 text-xs font-semibold mb-6">
-              <ShieldCheck className="w-4 h-4" />
-              <span>SENG491 Decision-Support Platform</span>
-            </div>
             <h1 className="text-4xl font-extrabold text-white tracking-tight leading-tight">
               Predictive Water Safety & Intelligent Chemical Remediation.
             </h1>

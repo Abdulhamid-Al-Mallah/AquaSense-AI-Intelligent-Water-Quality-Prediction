@@ -1,16 +1,9 @@
-import childProcess from 'child_process';
-import path from 'path';
-import fileSystem from 'fs';
-import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import asyncHandler from 'express-async-handler';
 import WaterRecord from '../models/WaterRecord.js';
 import { analyzeParameters } from '../utils/waterAdvisor.js';
 import { estimateDoses } from '../utils/treatmentDose.js';
-
-// Setup current directory path for ES Modules
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { requestPredictions } from '../utils/pythonPredictor.js';
 
 // Dates without a time zone can look up to a day ahead
 const CLOCK_TOLERANCE_MS = 24 * 60 * 60 * 1000;
@@ -115,101 +108,24 @@ export function validateAndCleanWaterParameters(inputData) {
 }
 
 /**
- * Locates the Python executable with machine learning packages installed.
- */
-function getPythonExecutablePath() {
-  if (process.env.PYTHON_PATH && fileSystem.existsSync(process.env.PYTHON_PATH)) {
-    return process.env.PYTHON_PATH;
-  }
-
-  const localAppDataPath = process.env.LOCALAPPDATA || '';
-  const standardPython312Path = path.join(localAppDataPath, 'Programs', 'Python', 'Python312', 'python.exe');
-  if (fileSystem.existsSync(standardPython312Path)) {
-    return standardPython312Path;
-  }
-
-  return 'python';
-}
-
-/**
- * Runs the Python prediction script once for a list of samples, so the model is
- * loaded a single time. Samples are sent through stdin to avoid command-length limits.
+ * Predicts a list of samples in the Python process that stays running with the server.
  * 
  * @param {Object[]} samples - Validated water parameters
  * @returns {Promise<Object[]>} One prediction per sample, in the same order
  */
 export function executePythonBatchPrediction(samples) {
-  return new Promise((resolve, reject) => {
-    const pythonExecutable = getPythonExecutablePath();
-    const scriptPath = path.resolve(__dirname, '..', 'ml-predict', 'predict.py');
-
-    const parametersPayload = JSON.stringify(
-      samples.map((sample) => ({
-        pH: sample.ph,
-        Turbidity: sample.turbidity,
-        Temperature: sample.temperature,
-        DO: sample.do,
-        BOD: sample.bod,
-        Lead: sample.lead,
-        Mercury: sample.mercury,
-        Arsenic: sample.arsenic
-      }))
-    );
-
-    const pythonChildProcess = childProcess.spawn(pythonExecutable, [scriptPath]);
-
-    let standardOutput = '';
-    let standardError = '';
-
-    pythonChildProcess.stdout.on('data', (chunk) => {
-      standardOutput += chunk.toString();
-    });
-
-    pythonChildProcess.stderr.on('data', (chunk) => {
-      standardError += chunk.toString();
-    });
-
-    pythonChildProcess.on('close', (exitCode) => {
-      if (exitCode !== 0) {
-        return reject(
-          new Error(`Prediction process failed with exit code ${exitCode}. Details: ${standardError || standardOutput}`)
-        );
-      }
-
-      try {
-        const trimmedOutput = standardOutput.trim();
-        const firstBraceIndex = trimmedOutput.indexOf('{');
-        const lastBraceIndex = trimmedOutput.lastIndexOf('}');
-
-        if (firstBraceIndex === -1 || lastBraceIndex === -1 || lastBraceIndex < firstBraceIndex) {
-          return reject(new Error(`Unable to find JSON in script output: ${standardOutput}`));
-        }
-
-        const jsonSubstring = trimmedOutput.substring(firstBraceIndex, lastBraceIndex + 1);
-        const parsedResponse = JSON.parse(jsonSubstring);
-
-        if (!parsedResponse.success) {
-          return reject(new Error(parsedResponse.error || 'Prediction process reported failure.'));
-        }
-
-        if (parsedResponse.predictions?.length !== samples.length) {
-          return reject(new Error('Prediction process returned an unexpected number of results.'));
-        }
-
-        resolve(parsedResponse.predictions);
-      } catch (parseError) {
-        reject(new Error(`Error reading prediction response: ${parseError.message}. Output was: ${standardOutput}`));
-      }
-    });
-
-    pythonChildProcess.on('error', (processError) => {
-      reject(new Error(`Could not start Python at "${pythonExecutable}": ${processError.message}`));
-    });
-
-    // A failed process is already reported by the 'close' and 'error' handlers
-    pythonChildProcess.stdin.on('error', () => {});
-    pythonChildProcess.stdin.end(parametersPayload);
-  });
+  return requestPredictions(
+    samples.map((sample) => ({
+      pH: sample.ph,
+      Turbidity: sample.turbidity,
+      Temperature: sample.temperature,
+      DO: sample.do,
+      BOD: sample.bod,
+      Lead: sample.lead,
+      Mercury: sample.mercury,
+      Arsenic: sample.arsenic
+    }))
+  );
 }
 
 /**
@@ -223,7 +139,7 @@ export async function executePythonPrediction(cleanParameters) {
 /**
  * Combines measurements, model output and guideline checks into one record.
  */
-function buildWaterRecord(cleanParams, prediction, submittedBy) {
+export function buildWaterRecord(cleanParams, prediction, submittedBy) {
   const advisory = analyzeParameters(cleanParams, prediction.drinkabilityScore, prediction.isAnomaly);
   return {
     ...cleanParams,

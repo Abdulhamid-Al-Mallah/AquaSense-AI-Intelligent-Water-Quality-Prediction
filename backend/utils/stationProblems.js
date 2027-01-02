@@ -4,7 +4,7 @@
  * A problem starts with an unsafe sample and ends with the next safe sample of the same station.
  * It is read from the samples alone, so nobody has to open or close it.
  */
-import { LIMITED_PARAMETERS, findExceededLimits, formatLimit } from './dashboardStats.js';
+import { LIMITED_PARAMETERS, formatLimit } from './dashboardStats.js';
 import { estimateDoses } from './treatmentDose.js';
 import { analyzeParameters } from './waterAdvisor.js';
 

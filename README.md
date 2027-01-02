@@ -5,7 +5,7 @@
 [![React: 18](https://img.shields.io/badge/React-18-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
 [![XGBoost](https://img.shields.io/badge/Model-XGBoost%20Champion-FF6600.svg)](https://xgboost.readthedocs.io)
 
-AquaSense AI is a full-stack, machine learning-driven decision-support platform designed to evaluate drinking water quality, predict contamination severity, detect multivariate hydrological anomalies, and provide prescriptive water treatment advisories compliant with World Health Organization (WHO) and EPA regulatory standards.
+AquaSense AI is a full-stack, machine learning-driven decision-support platform designed to evaluate drinking water quality, predict contamination severity, detect multivariate hydrological anomalies, and provide prescriptive water treatment advisories based on World Health Organization (WHO) guideline values, WHO/EPA operational ranges and surface water indicators.
 
 ---
 
@@ -68,8 +68,8 @@ AquaSense AI operates as a 3-tier decoupled micro-architecture:
 ```
 
 1. **Client Tier (`/frontend`):** Built with React 18, Tailwind CSS, Lucide icons, and Recharts. Features manual parameter entry, CSV/JSON batch ingestion, an interactive "What-If" simulation, the dashboard and station pages, treatment, and report export.
-2. **Server Tier (`/backend`):** Express REST API configured with JSON Web Token (JWT) route protection, strict CORS origin filtering, input parameter sanity boundaries, and the WHO/EPA water safety advisory engine.
-3. **Machine Learning Tier (`/model-training` & `/backend/ml-predict`):** Serialized Python inference engine executing feature standardization, extreme gradient boosting (XGBoost), and multivariate anomaly detection (Isolation Forest).
+2. **Server Tier (`/backend`):** Express REST API configured with JSON Web Token (JWT) route protection, strict CORS origin filtering, input parameter sanity boundaries, and the rule-based water safety advisory engine.
+3. **Machine Learning Tier (`/model-training` & `/backend/ml-predict`):** Serialized Python inference engine executing feature standardization, extreme gradient boosting (XGBoost), and multivariate anomaly detection (Isolation Forest). The backend starts one Python process with the server and keeps it running, so the libraries and models load only once. Restart the backend after training new models.
 
 ---
 
@@ -79,14 +79,15 @@ AquaSense AI operates as a 3-tier decoupled micro-architecture:
 - **Origin & Nature:** Downloaded from [Kaggle](https://www.kaggle.com/datasets/ziya07/water-quality-and-pollution-monitoring-dataset). The repository does not include an accredited laboratory certificate for these records; model results describe this dataset and do not establish performance on certified field measurements.
 - **Volume:** 1,000 hourly sequential records spanning 5 monitoring stations (`L1` through `L5`) from 1 January to 11 February 2024.
 - **Physical & Chemical Features (8 Inputs):**
-  1. pH (6.5 – 8.5 safe range)
-  2. Turbidity (NTU, $\le 5.0$ safe limit)
+  1. pH (6.5 – 8.5 EPA/WHO range)
+  2. Turbidity (NTU, $\le 5.0$ WHO upper value for small supplies)
   3. Temperature (°C)
-  4. Dissolved Oxygen (DO, mg/L, $\ge 5.0$ healthy baseline)
-  5. Biochemical Oxygen Demand (BOD, mg/L, $\le 5.0$ organic limit)
+  4. Dissolved Oxygen (DO, mg/L, $\ge 5.0$ surface water indicator)
+  5. Biochemical Oxygen Demand (BOD, mg/L, $\le 5.0$ surface water indicator)
   6. Lead ($\le 0.010$ mg/L)
   7. Mercury ($\le 0.006$ mg/L)
   8. Arsenic ($\le 0.010$ mg/L)
+- **Where the limits come from:** Lead, mercury and arsenic use WHO guideline values (the EPA limit for mercury is stricter, 0.002 mg/L). The pH range is an EPA secondary, non-enforceable standard and the WHO operational range. 5 NTU is the WHO upper value for small supplies; below 1 NTU is preferred. The DO and BOD limits are surface water pollution indicators, not drinking water limits.
 - **Target Distribution & Severe Class Imbalance:**
   - **Class 0 (Clean / Potable):** 6 samples (0.6%)
   - **Class 1 (Moderate Contamination):** 79 samples (7.9%)
@@ -161,6 +162,9 @@ cd ..
 Run `node setupEmail.js` in the `backend` folder and follow its steps. It asks for a Gmail address and a Google [app password](https://myaccount.google.com/apppasswords), sends a test email, and saves both in `backend/.env`. For another provider, set the `EMAIL_*` values in that file.
 
 Without this setup the reset still works: the code is shown in the backend window instead of being emailed.
+
+#### Demonstration data (optional)
+With the database running, `npm run seed` in the `backend` folder adds 52 invented samples from 7 stations, so the dashboard is not empty. The newest sample is dated yesterday; run it again to refresh the dates. `npm run seed -- --remove` removes them. Your own samples are not changed.
 
 ### 4. Frontend Setup
 ```bash

@@ -1,7 +1,7 @@
 /**
  * AquaSense AI - Backend Automated Software Test Suite
  * 
- * Tests core business logic, input validation, WHO safety advisor,
+ * Tests core business logic, input validation, water safety advisor,
  * and Python ML model integration. Authentication guards require API integration tests.
  */
 
@@ -25,6 +25,7 @@ import {
 } from '../utils/dashboardStats.js';
 import { buildTreatmentPlan, compareSamples, listProblems } from '../utils/stationProblems.js';
 import { validateLoginInput, validateRegistrationInput, validateResetPasswordInput } from '../utils/authValidator.js';
+import { startPythonPredictor, stopPythonPredictor } from '../utils/pythonPredictor.js';
 import { createCode, planNewCode } from '../utils/passwordReset.js';
 import { parseSamplesCsv } from '../../frontend/src/utils/parseSamplesCsv.js';
 
@@ -141,7 +142,7 @@ runTest('Should skip invalid batch rows and report their row numbers', () => {
   assert.deepStrictEqual(rejected.map((item) => item.row), [2, 3]);
 });
 
-console.log('\n--- Test Suite 2: WHO Safety Thresholds & Advisory Logic ---');
+console.log('\n--- Test Suite 2: Safety Thresholds & Advisory Logic ---');
 
 runTest('Should categorize pure compliant water as Safe', () => {
   const safeParams = {
@@ -274,6 +275,35 @@ await runAsyncTest('Should predict a 1000-sample batch in one process with match
   assert.strictEqual(predictions.length, 1000);
   assert.strictEqual(predictions[0].drinkabilityScore, 99.42);
   assert.strictEqual(predictions[999].predictedClass, 2);
+});
+
+await runAsyncTest('Should keep one Python process and match replies to parallel requests', async () => {
+  const { process: pythonProcess } = startPythonPredictor();
+  const polluted = { ...completeSample, turbidity: 16.5, bod: 8.8 };
+  const samples = Array.from({ length: 20 }, (_, index) => (index % 2 ? polluted : completeSample));
+  const predictions = await Promise.all(samples.map(executePythonPrediction));
+  predictions.forEach(({ drinkabilityScore, predictedClass }, index) => {
+    if (index % 2) assert.strictEqual(predictedClass, 2);
+    else assert.strictEqual(drinkabilityScore, 99.42);
+  });
+  assert.strictEqual(startPythonPredictor().process, pythonProcess);
+});
+
+await runAsyncTest('Should report a bad sample and keep working', async () => {
+  const { process: pythonProcess } = startPythonPredictor();
+  await assert.rejects(executePythonPrediction({ ...completeSample, ph: undefined }), /pH/);
+  assert.strictEqual((await executePythonPrediction(completeSample)).drinkabilityScore, 99.42);
+  assert.strictEqual(startPythonPredictor().process, pythonProcess);
+});
+
+await runAsyncTest('Should fail a waiting request when Python stops, then start it again', async () => {
+  const { process: stoppedProcess } = startPythonPredictor();
+  const waiting = executePythonPrediction(completeSample);
+  stoppedProcess.kill();
+  await assert.rejects(waiting, /stopped/);
+  assert.strictEqual((await executePythonPrediction(completeSample)).drinkabilityScore, 99.42);
+  assert.notStrictEqual(startPythonPredictor().process, stoppedProcess);
+  stopPythonPredictor();
 });
 
 console.log('\n--- Test Suite 4: Login & Registration Validation ---');

@@ -27,13 +27,6 @@ export function describeDose(dose) {
   return `${title}, ${amountFor(dose, 1)} per liter, ${amountFor(dose, 100)} per 100 L. ${dose.note}`;
 }
 
-// The shortest useful form, for a card
-export function describeAmount(dose) {
-  if (dose.kind === 'unavailable') return `${dose.material}: needs a laboratory titration`;
-  if (dose.kind === 'removal') return `${dose.material}: remove at least ${dose.removalPercent}%`;
-  return `${dose.material}: ${amountFor(dose, 1)} per liter, ${amountFor(dose, 100)} per 100 L`;
-}
-
 export const describeDoses = (record) => (record.doses || []).map(describeDose);
 
 // Filters add nothing to the water, so the notice is only for materials

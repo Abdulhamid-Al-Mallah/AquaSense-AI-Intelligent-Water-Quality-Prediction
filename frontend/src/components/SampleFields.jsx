@@ -1,14 +1,14 @@
 import React, { useId } from 'react';
 
 const FIELDS = [
-  { key: 'ph', label: 'pH Level', step: '0.01', hint: 'WHO Safe: 6.5 – 8.5' },
-  { key: 'turbidity', label: 'Turbidity (NTU)', step: '0.01', hint: 'WHO Safe: ≤ 5.0 NTU' },
-  { key: 'temperature', label: 'Temperature (°C)', step: '0.1', hint: 'Optimal: 15°C – 25°C' },
-  { key: 'do', label: 'Dissolved Oxygen (DO)', unit: 'mg/L', step: '0.01', hint: 'WHO Healthy: ≥ 5.0 mg/L' },
-  { key: 'bod', label: 'Oxygen Demand (BOD)', unit: 'mg/L', step: '0.01', hint: 'WHO Safe: ≤ 5.0 mg/L' },
-  { key: 'lead', label: 'Lead', unit: 'mg/L', step: '0.0001', hint: 'WHO Max Limit: ≤ 0.010 mg/L' },
-  { key: 'mercury', label: 'Mercury', unit: 'mg/L', step: '0.0001', hint: 'WHO Max Limit: ≤ 0.006 mg/L' },
-  { key: 'arsenic', label: 'Arsenic', unit: 'mg/L', step: '0.0001', hint: 'WHO Max Limit: ≤ 0.010 mg/L' }
+  { key: 'ph', label: 'pH Level', step: '0.01', hint: 'EPA/WHO range: 6.5 – 8.5' },
+  { key: 'turbidity', label: 'Turbidity (NTU)', step: '0.01', hint: 'WHO small supplies: ≤ 5.0 NTU' },
+  { key: 'temperature', label: 'Temperature (°C)', step: '0.1', hint: 'No limit, usually 15°C – 25°C' },
+  { key: 'do', label: 'Dissolved Oxygen (DO)', unit: 'mg/L', step: '0.01', hint: 'Surface water: ≥ 5.0 mg/L' },
+  { key: 'bod', label: 'Oxygen Demand (BOD)', unit: 'mg/L', step: '0.01', hint: 'Surface water: ≤ 5.0 mg/L' },
+  { key: 'lead', label: 'Lead', unit: 'mg/L', step: '0.0001', hint: 'WHO guideline: ≤ 0.010 mg/L' },
+  { key: 'mercury', label: 'Mercury', unit: 'mg/L', step: '0.0001', hint: 'WHO guideline: ≤ 0.006 mg/L' },
+  { key: 'arsenic', label: 'Arsenic', unit: 'mg/L', step: '0.0001', hint: 'WHO guideline: ≤ 0.010 mg/L' }
 ];
 
 const Field = ({ label, unit, hint, ...inputProps }) => {

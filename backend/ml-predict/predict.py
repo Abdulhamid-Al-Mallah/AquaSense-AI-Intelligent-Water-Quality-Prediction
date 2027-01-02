@@ -26,14 +26,18 @@ def load_artifact(file_name):
     return joblib.load(artifact_path) if os.path.exists(artifact_path) else None
 
 
-def predict_samples(samples):
-    """Predicts all samples together so the model files are loaded only once."""
+def load_models():
+    """Loads the scaler, the classifier and the optional anomaly detector."""
     scaler = load_artifact("scaler.pkl")
     trained_model = load_artifact("model.pkl")
-    anomaly_detector = load_artifact("anomaly_detector.pkl")
     if scaler is None or trained_model is None:
         raise FileNotFoundError("Model or Scaler (.pkl) files not found in backend/ml-predict directory.")
+    return scaler, trained_model, load_artifact("anomaly_detector.pkl")
 
+
+def predict_samples(samples, models):
+    """Predicts all samples of one request together."""
+    scaler, trained_model, anomaly_detector = models
     scaled_features = scaler.transform(np.array([extract_features(sample) for sample in samples]))
 
     # Probabilities across [Class 0: Clean, Class 1: Moderate, Class 2: Polluted]
@@ -60,15 +64,27 @@ def predict_samples(samples):
     ]
 
 
-def run_prediction():
-    """Reads an array of samples from stdin and prints the predictions as JSON."""
-    try:
-        samples = json.loads(sys.stdin.buffer.read())
-        print(json.dumps({"success": True, "predictions": predict_samples(samples)}))
-    except Exception as general_error:
-        print(json.dumps({"success": False, "error": str(general_error)}))
-        sys.exit(1)
+def serve_predictions():
+    """
+    Loads the models once, then answers one JSON request per line until stdin closes:
+    {"id": 1, "samples": [...]} -> {"id": 1, "success": true, "predictions": [...]}
+    """
+    # Only replies may reach stdout, so anything a library prints goes to stderr
+    reply_stream, sys.stdout = sys.stdout, sys.stderr
+    models = load_models()
+    # The first prediction is slower than the rest, so it is done before any request
+    predict_samples([dict.fromkeys(REQUIRED_PARAMETERS, 0.0)], models)
+
+    for line in sys.stdin.buffer:
+        request_id = None
+        try:
+            request = json.loads(line)
+            request_id = request["id"]
+            reply = {"success": True, "predictions": predict_samples(request["samples"], models)}
+        except Exception as general_error:
+            reply = {"success": False, "error": str(general_error)}
+        print(json.dumps({"id": request_id, **reply}), file=reply_stream, flush=True)
 
 
 if __name__ == "__main__":
-    run_prediction()
+    serve_predictions()
